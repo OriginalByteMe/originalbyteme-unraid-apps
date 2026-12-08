@@ -155,10 +155,11 @@ jobs:
             { printf 'n\n%.0s' $(seq 6); echo 'echo "shell as $(id -un)"; exit'; } |
               script -qec 'docker exec -it synara bash' /dev/null
           }
-          console | tee first.out
-          console | tee second.out
+          console > first.out
+          console > second.out
+          grep -v 'token=' first.out second.out || true
           grep -q '\[ \] GitHub' first.out
-          grep -q 'synara-pair' first.out
+          grep -q 'Pairing.*/pair#token=' first.out
           test "$(grep -c GitHub second.out)" = 0
           grep -q 'shell as synara' second.out
 
