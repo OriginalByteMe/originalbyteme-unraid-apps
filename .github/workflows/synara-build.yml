@@ -1,0 +1,157 @@
+name: synara-build
+
+# Every push and pull request that touches Synara builds and smoke-tests the
+# image at the Synara version pinned in synara/Dockerfile. A push to main
+# publishes it to Docker Hub when that has no image for that version yet, which is
+# what merging a synara-bump pull request does. A manual run with `publish`
+# ticked publishes it regardless. Community Apps reads an image's Last Update
+# date from Docker Hub.
+on:
+  push:
+    paths: &paths
+      - synara/**
+      - templates/synara.xml
+      - ca_profile.xml
+      - .github/workflows/synara-build.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Push the tested image to Docker Hub (adds :latest on main)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: docker.io/originalbyteme/unraid-synara
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint
+        run: |
+          shellcheck synara/entrypoint.sh synara/synara-pair
+          python3 -c 'import sys, xml.etree.ElementTree as E; [E.parse(f) for f in sys.argv[1:]]' templates/*.xml ca_profile.xml
+
+      - name: Build
+        run: |
+          echo "VERSION=$(sed -n 's/^ARG SYNARA_VERSION=//p' synara/Dockerfile)" >> "$GITHUB_ENV"
+          docker build -t unraid-synara:test synara
+
+      - name: PUID and PGID move the synara account
+        run: |
+          ids=$(docker run --rm -e PUID=1234 -e PGID=4321 unraid-synara:test sh -c 'echo "$(id -u):$(id -g)"')
+          echo "$ids"
+          test "$ids" = 1234:4321
+
+      - name: Agents can use a mapped Docker socket
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock unraid-synara:test docker ps
+
+      - name: Agent names install their npm packages, and omp runs on Bun
+        run: docker run --rm -e AGENTS='OMP, claude' unraid-synara:test sh -c 'omp --version && claude --version'
+
+      # Synara's own check of the packaged runtime, which also loads node-pty,
+      # the native module the build compiles for the terminals.
+      - name: Packaged runtime loads its dependencies and node-pty runs a command
+        run: |
+          docker run --rm -w /opt/synara \
+            -e JS='const pty = require("node-pty"); pty.spawn("echo", ["pty-works"], {}).onData((d) => process.stdout.write(d));' \
+            unraid-synara:test sh -c 'node dist/runtimeDependencySmoke.mjs && node -e "$JS"' | tee pty.out
+          grep -q pty-works pty.out
+
+      - name: Server refuses plain HTTP beyond localhost unless that is allowed
+        run: |
+          out=$(docker run --rm -e SYNARA_ALLOW_INSECURE_REMOTE=false unraid-synara:test 2>&1 || true)
+          grep -q 'Refusing plaintext remote access' <<<"$out"
+
+      - name: Server pairs one browser by its one-time link, rejects the rest, and keeps its state across restarts and re-creation
+        run: |
+          B=http://127.0.0.1:3773
+          start() {
+            docker run -d --name synara -p 3773:3773 -v synara-data:/home/synara \
+              -e SYNARA_ALLOW_INSECURE_REMOTE=true \
+              -e GIT_REPOS=octocat/Hello-World -e SHELL=zsh -e OH_MY_ZSH=true unraid-synara:test
+          }
+          ready() {
+            for _ in $(seq 60); do
+              curl -fsS "$B/health" 2>/dev/null | jq -e .startupReady >/dev/null && return
+              sleep 2
+            done
+            docker logs synara 2>&1 | grep -v 'token=' || true
+            return 1
+          }
+          pair() {
+            for _ in $(seq 30); do
+              cred=$(docker exec synara synara-pair --token 2>/dev/null) && return
+              sleep 1
+            done
+            return 1
+          }
+          status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          bootstrap() {
+            curl -fsS -c "$1" -H 'content-type: application/json' -d "{\"credential\":\"$cred\"}" "$B/api/auth/bootstrap"
+          }
+
+          start
+          ready
+          # The log carries live pairing links; keep them out of this public log.
+          docker logs synara 2>&1 | grep -v 'token=' || true
+          test "$(docker logs synara 2>&1 | grep -c '\[unraid-synara\] WARNING')" = 0
+          docker logs synara 2>&1 | grep -q '\[unraid-synara\] generated an Auth token'
+
+          curl -fsS "$B/" | grep -q '<title>Synara'
+          test "$(status "$B/api/auth/clients")" = 401
+          curl -fsS "$B/api/auth/session" | jq -e '.authenticated == false'
+
+          pair
+          bootstrap jar | jq -e '.authenticated and .role == "owner"'
+          curl -fsS -b jar "$B/api/auth/clients" | jq -e 'length == 1'
+          test "$(status -H 'content-type: application/json' -d "{\"credential\":\"$cred\"}" "$B/api/auth/bootstrap")" = 401
+
+          # The Auth token only switches sign-in on; it is no login.
+          token=$(docker exec synara cat /home/synara/.synara/unraid/auth-token)
+          test "$(status -H "Authorization: Bearer $token" "$B/api/auth/clients")" = 401
+          test "$(status "$B/api/auth/clients?token=$token")" = 401
+          sum=$(docker exec synara sha256sum /home/synara/.synara/unraid/auth-token)
+
+          test "$(docker exec synara stat -c %u /projects/Hello-World)" = 99
+          test "$(docker exec synara getent passwd synara | cut -d: -f7)" = /usr/bin/zsh
+          docker exec synara test -f /home/synara/.oh-my-zsh/oh-my-zsh.sh
+          docker exec -u synara synara synara server status --json | jq -e .ready
+
+          docker restart synara
+          ready
+          curl -fsS -b jar "$B/api/auth/clients" | jq -e 'length == 1'
+          pair
+          bootstrap jar2 | jq -e .authenticated
+
+          docker rm -f synara
+          start
+          ready
+          test "$(docker logs synara 2>&1 | grep -c 'generated an Auth token')" = 0
+          test "$(docker exec synara sha256sum /home/synara/.synara/unraid/auth-token)" = "$sum"
+          curl -fsS -b jar "$B/api/auth/clients" | jq -e 'length == 2'
+          test "$(status "$B/api/auth/clients")" = 401
+
+      - name: Publish
+        if: inputs.publish || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          echo "$DOCKERHUB_TOKEN" | docker login docker.io -u originalbyteme --password-stdin
+          if [ "$GITHUB_EVENT_NAME" = push ] && docker manifest inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
+            echo "$IMAGE:$VERSION is already published"
+            exit 0
+          fi
+          tags="$IMAGE:$VERSION"
+          if [ "$GITHUB_REF" = refs/heads/main ]; then tags="$tags $IMAGE:latest"; fi
+          for tag in $tags; do
+            docker tag unraid-synara:test "$tag"
+            docker push "$tag"
+          done

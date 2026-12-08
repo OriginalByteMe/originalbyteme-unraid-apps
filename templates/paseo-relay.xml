@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Paseo-Relay</Name>
+  <Repository>originalbyteme/unraid-paseo-relay:latest</Repository>
+  <Registry>https://hub.docker.com/r/originalbyteme/unraid-paseo-relay</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/issues</Support>
+  <Project>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/tree/main/paseo-relay</Project>
+  <ReadMe>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/paseo-relay/README.md</ReadMe>
+  <Overview>Unofficial Unraid image for the self-hosted Paseo relay (github.com/getpaseo/paseo-relay), built from source. Paseo (paseo.sh) apps on a phone or in a browser reach a Paseo daemon through a relay when they cannot connect to it directly. Traffic is end-to-end encrypted between the app and the daemon, so the relay only passes bytes along. Run this container, point the Paseo container at it with its Relay settings, and put it behind your reverse proxy or a port forward, instead of depending on the public relay at relay.paseo.sh. The relay keeps no data and needs no folders. This project is not affiliated with Paseo.</Overview>
+  <Category>AI: Network:Other</Category>
+  <Requires>A Paseo daemon to relay for, such as the Paseo template, and for phones to reach it from outside your network, a reverse proxy with HTTPS or a port forward to this port.</Requires>
+  <Changes>
+### 2026-12-08
+- First release, built from paseo-relay commit 74de39d.
+  </Changes>
+  <WebUI>http://[IP]:[PORT:4000]/health</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/templates/paseo-relay.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/paseo/icon.png</Icon>
+  <ExtraSearchTerms>paseo relay websocket e2ee encrypted remote phone agents self-hosted</ExtraSearchTerms>
+  <ExtraParams/>
+  <PostArgs/>
+  <Config Name="Relay port" Target="4000" Default="4000" Mode="tcp" Description="Port the Paseo daemon and the Paseo apps connect to. /health, /ready and /metrics are served here too." Type="Port" Display="always" Required="true" Mask="false">4000</Config>
+</Container>

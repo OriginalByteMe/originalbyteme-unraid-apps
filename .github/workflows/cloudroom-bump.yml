@@ -1,0 +1,55 @@
+name: cloudroom-bump
+
+# Every 6 hours, compares Cloudroom's latest core release with the version
+# pinned in cloudroom/Dockerfile. When it is newer, opens a pull request that
+# bumps the pin and its commit, closes older bump pull requests, and runs
+# cloudroom-build.yml on the branch, since a pull request opened with the
+# workflow token does not trigger it. Closing a bump pull request skips that
+# version. Merging one publishes the image.
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pinned=$(sed -n 's/^ARG CLOUDROOM_VERSION=//p' cloudroom/Dockerfile)
+          # Cloudroom's apps and core release from one repository; only core-v tags are core,
+          # and the newest stable one is the highest version.
+          latest=$(gh release list --repo davidondrej/cloudroom --limit 100 --exclude-drafts --exclude-pre-releases \
+            --json tagName -q '.[].tagName | select(test("^core-v[0-9]+\\.[0-9]+\\.[0-9]+$")) | ltrimstr("core-v")' |
+            sort -V | tail -n1)
+          [ -n "$latest" ] || { echo "no core release found"; exit 1; }
+          if [ "$(printf '%s\n' "$pinned" "$latest" | sort -V | tail -n1)" = "$pinned" ]; then
+            echo "Cloudroom core $pinned is the latest release"
+            exit 0
+          fi
+          branch=cloudroom-$latest
+          if [ -n "$(gh pr list --head "$branch" --state all --json number -q '.[].number')" ]; then
+            echo "$branch already has a pull request"
+            exit 0
+          fi
+          commit=$(gh api "repos/davidondrej/cloudroom/commits/core-v$latest" -q .sha)
+          [[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo "core-v$latest did not resolve to a commit: $commit"; exit 1; }
+          sed -i -e "s/^ARG CLOUDROOM_VERSION=.*/ARG CLOUDROOM_VERSION=$latest/" -e "s/^ARG CLOUDROOM_COMMIT=.*/ARG CLOUDROOM_COMMIT=$commit/" cloudroom/Dockerfile
+          git switch -c "$branch"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qam "Cloudroom core $latest"
+          git push -qf origin "$branch"
+          gh pr list --state open --json number,headRefName -q '.[] | select(.headRefName | test("^cloudroom-[0-9]")) | .number' |
+            while read -r pr; do gh pr close "$pr" --delete-branch --comment "Superseded by Cloudroom core $latest."; done
+          gh pr create --head "$branch" --title "Cloudroom core $latest" \
+            --body "Bumps Cloudroom core from $pinned to $latest. Release notes: https://github.com/davidondrej/cloudroom/releases/tag/core-v$latest"
+          gh workflow run cloudroom-build.yml --ref "$branch"

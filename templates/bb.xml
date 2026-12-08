@@ -1,0 +1,45 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>bb</Name>
+  <Repository>originalbyteme/unraid-bb:latest</Repository>
+  <Registry>https://hub.docker.com/r/originalbyteme/unraid-bb</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/issues</Support>
+  <Project>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/tree/main/bb</Project>
+  <ReadMe>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/bb/README.md</ReadMe>
+  <Overview>WARNING: bb's stable releases have no sign-in. Anyone who can reach this container's port can use bb, and bb runs commands on your server. Reach it only over your LAN or Tailscale; never forward the port from your router and never turn on Tailscale Funnel for it. Unofficial Unraid image for bb (getbb.app, github.com/get-bb/bb), the agentic IDE, also called the Agent Development Environment. This container runs bb-app, bb's server, host daemon and web app together, so the agents, projects, worktrees and terminals live on your server while you open bb in a browser, the desktop app or the phone app. On top of bb, the image installs agent CLIs by name, clones your GitHub repositories into a Projects folder you choose and adds them to bb, gives the terminals bash, zsh (with optional Oh My Zsh) or fish, works with Unraid's Use Tailscale switch, and can hand the agents the Docker or libvirt socket. bb releases that have Require sign-in get it turned on at the first start; run bb access pair in the container's console for a one-time code to enter in the WebUI. This project is not affiliated with bb or its maker.</Overview>
+  <Category>AI: Tools:Utilities</Category>
+  <Requires>A trusted network: bb 0.51 has no sign-in, so keep this container's port on your LAN or tailnet. An account or API key for each agent you use. Open it by IP address, or fill in App URL when you use a name such as tower.</Requires>
+  <Changes>
+### 2026-12-08
+- First release, with bb 0.51.0, which has no sign-in. See the warning in the Overview.
+  </Changes>
+  <WebUI>http://[IP]:[PORT:38886]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/templates/bb.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/bb/icon.png</Icon>
+  <ExtraSearchTerms>bb getbb get-bb agentic ide agent development environment agents claude claude-code codex opencode pi omp grok hermes acp worktrees ai coding tailscale</ExtraSearchTerms>
+  <ExtraParams/>
+  <PostArgs/>
+  <TailscaleHostname>bb</TailscaleHostname>
+  <TailscaleStateDir>/home/bb/.tailscale_state</TailscaleStateDir>
+  <Config Name="bb port" Target="38886" Default="38886" Mode="tcp" Description="Port the web UI and the bb apps connect to. bb's stable releases have no sign-in, so keep this port on your LAN or tailnet." Type="Port" Display="always" Required="true" Mask="false">38886</Config>
+  <Config Name="Data" Target="/home/bb" Default="/mnt/user/appdata/bb" Mode="rw" Description="bb's database, threads, settings, worktrees, agent logins and shell settings." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/bb</Config>
+  <Config Name="Projects" Target="/projects" Default="/mnt/user/appdata/bb/projects" Mode="rw" Description="Your repositories, at /projects in the container. Add projects from here in bb. Point it at any share." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/bb/projects</Config>
+  <Config Name="App URL" Target="BB_APP_URL" Default="" Mode="" Description="Optional. The address you open bb at when it is a name rather than an IP address, for example http://tower:38886 or https://bb.your-tailnet.ts.net. bb refuses requests for any other name. One address only." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="GitHub token" Target="GH_TOKEN" Default="" Mode="" Description="Optional. A GitHub token git and gh use for cloning, pushing and pull requests." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Repositories" Target="GIT_REPOS" Default="" Mode="" Description="Optional. Space-separated owner/name (GitHub) or clone URLs. Each is cloned once into /projects and added to bb as a project." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Agents" Target="AGENTS" Default="claude codex" Mode="" Description="Space-separated agent CLIs installed once into the Data folder: claude, codex, gemini, omp, opencode, pi, or any npm package name. Log in to each agent once from the container console." Type="Variable" Display="always" Required="false" Mask="false">claude codex</Config>
+  <Config Name="Shell" Target="SHELL" Default="bash|zsh|fish" Mode="" Description="Shell for bb's terminals and the console. tmux is installed as well." Type="Variable" Display="always" Required="true" Mask="false">bash</Config>
+  <Config Name="Oh My Zsh" Target="OH_MY_ZSH" Default="false|true" Mode="" Description="Install Oh My Zsh into the Data folder on the next start. Used when Shell is zsh." Type="Variable" Display="always" Required="false" Mask="false">false</Config>
+  <Config Name="Git user name" Target="GIT_USER_NAME" Default="" Mode="" Description="Optional. Name on the agents' commits." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Git user email" Target="GIT_USER_EMAIL" Default="" Mode="" Description="Optional. Email on the agents' commits." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Require sign-in" Target="REQUIRE_SIGN_IN" Default="true|false" Mode="" Description="Only has an effect on bb releases that have Require sign-in, which 0.51 does not. true turns it on at the first start, so every device enters a pairing code from bb access pair. false leaves bb open to anyone who can reach the port." Type="Variable" Display="advanced" Required="true" Mask="false">true</Config>
+  <Config Name="Telemetry" Target="BB_TELEMETRY" Default="" Mode="" Description="Optional. Enter false to turn off bb's anonymous usage telemetry. Empty leaves bb's own default, which sends it." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Docker socket" Target="/var/run/docker.sock" Default="" Mode="rw" Description="Optional. Enter /var/run/docker.sock to let agents create and manage containers. This gives the agents root-level control of this server, and bb has no sign-in on stable releases, so anyone who can reach its port gets it too." Type="Path" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="libvirt socket" Target="/var/run/libvirt/libvirt-sock" Default="" Mode="rw" Description="Optional. Enter /var/run/libvirt/libvirt-sock to let agents start and manage VMs with virsh. This gives the agents root-level control of this server, and bb has no sign-in on stable releases, so anyone who can reach its port gets it too." Type="Path" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID the agents run as." Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group ID the agents run as." Type="Variable" Display="advanced" Required="true" Mask="false">100</Config>
+</Container>

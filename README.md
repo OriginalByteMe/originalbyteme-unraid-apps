@@ -11,6 +11,11 @@ in `templates/`.
 | OpenBot | The official server image of [OpenBot](https://openbot.run), a workspace where a team of AI agents (Claude Code, Codex, OpenCode, Pi, Hermes Agent or your own Ollama model) works on your server, reached from its desktop, web and phone apps | `originalbyteme/unraid-openbot` | [openbot/README.md](openbot/README.md) |
 | T3 Code | `t3 serve`, the headless server of [T3 Code](https://t3.codes), a control surface for Claude Code, Codex, Cursor, OpenCode and Pi | `originalbyteme/unraid-t3code` | [t3code/README.md](t3code/README.md) |
 | Herdr | `herdr server` behind SSH, the headless server of [Herdr](https://herdr.dev), a terminal workspace that keeps coding agents running and shows which one needs you; attach with `herdr --remote` | `originalbyteme/unraid-herdr` | [herdr/README.md](herdr/README.md) |
+| Synara | Synara's headless server ([trysynara.com](https://www.trysynara.com)) | `originalbyteme/unraid-synara` | [synara/README.md](synara/README.md) |
+| Paseo | The Paseo daemon and web UI ([paseo.sh](https://paseo.sh)) | `originalbyteme/unraid-paseo` | [paseo/README.md](paseo/README.md) |
+| Paseo Relay | A self-hosted relay for Paseo's phone pairing | `originalbyteme/unraid-paseo-relay` | [paseo-relay/README.md](paseo-relay/README.md) |
+| Cloudroom | `cloudroom core`, Cloudroom's headless API ([cloudroom.dev](https://www.cloudroom.dev)) | `originalbyteme/unraid-cloudroom` | [cloudroom/README.md](cloudroom/README.md) |
+| bb | bb's server and web app ([getbb.app](https://getbb.app)) | `originalbyteme/unraid-bb` | [bb/README.md](bb/README.md) |
 
 ## Layout
 

@@ -1,0 +1,61 @@
+name: bb-bump
+
+# Every 6 hours, compares bb's latest stable release with the version pinned in
+# bb/Dockerfile. When it is newer and its bb-app package is on npm, opens a pull
+# request that bumps the pin, closes older bump pull requests, and runs
+# bb-build.yml on the branch, since a pull request opened with the workflow
+# token does not trigger it. Closing a bump pull request skips that version.
+# Merging one publishes the image.
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pinned=$(sed -n 's/^ARG BB_VERSION=//p' bb/Dockerfile)
+          # The latest release, which excludes nightlies and other prereleases.
+          # bb tags its releases desktop-vX.Y.Z; its repository also carries
+          # rolling and other products' tags, which are skipped.
+          tag=$(gh release view --repo get-bb/bb --json tagName -q .tagName)
+          if ! grep -Eq '^desktop-v[0-9]+\.[0-9]+\.[0-9]+$' <<<"$tag"; then
+            echo "bb's latest release $tag is not a desktop-vX.Y.Z tag"
+            exit 0
+          fi
+          latest=${tag#desktop-v}
+          if [ "$(printf '%s\n' "$pinned" "$latest" | sort -V | tail -n1)" = "$pinned" ]; then
+            echo "bb $pinned is the latest release"
+            exit 0
+          fi
+          # The image installs the npm package, which follows the release by minutes.
+          if ! npm view "bb-app@$latest" version >/dev/null 2>&1; then
+            echo "bb-app $latest is not on npm yet"
+            exit 0
+          fi
+          branch=bb-$latest
+          if [ -n "$(gh pr list --head "$branch" --state all --json number -q '.[].number')" ]; then
+            echo "$branch already has a pull request"
+            exit 0
+          fi
+          sed -i "s/^ARG BB_VERSION=.*/ARG BB_VERSION=$latest/" bb/Dockerfile
+          git switch -c "$branch"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qam "bb $latest"
+          git push -qf origin "$branch"
+          gh pr list --state open --json number,headRefName -q '.[] | select(.headRefName | test("^bb-[0-9]")) | .number' |
+            while read -r pr; do gh pr close "$pr" --delete-branch --comment "Superseded by bb $latest."; done
+          gh pr create --head "$branch" --title "bb $latest" \
+            --body "Bumps bb from $pinned to $latest. Release notes: https://github.com/get-bb/bb/releases/tag/$tag"
+          gh workflow run bb-build.yml --ref "$branch"

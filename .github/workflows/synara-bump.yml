@@ -1,0 +1,58 @@
+name: synara-bump
+
+# Every 6 hours, compares Synara's latest stable release with the version
+# pinned in synara/Dockerfile. When it is newer, opens a pull request that bumps
+# the pin and its SHA-256, closes older bump pull requests, and runs
+# synara-build.yml on the branch, since a pull request opened with the workflow
+# token does not trigger it.
+# Closing a bump pull request skips that version. Merging one publishes the image.
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pinned=$(sed -n 's/^ARG SYNARA_VERSION=//p' synara/Dockerfile)
+          # The latest release, which excludes prereleases.
+          latest=$(gh release view --repo Emanuele-web04/synara --json tagName -q .tagName)
+          latest=${latest#v}
+          if [ "$(printf '%s\n' "$pinned" "$latest" | sort -V | tail -n1)" = "$pinned" ]; then
+            echo "Synara $pinned is the latest release"
+            exit 0
+          fi
+          branch=synara-$latest
+          if [ -n "$(gh pr list --head "$branch" --state all --json number -q '.[].number')" ]; then
+            echo "$branch already has a pull request"
+            exit 0
+          fi
+          # Synara publishes no checksum file; GitHub records a SHA-256 for every release asset.
+          sha=$(gh release view "v$latest" --repo Emanuele-web04/synara --json assets \
+            -q ".assets[] | select(.name == \"synara-server-$latest.tar.gz\") | .digest")
+          sha=${sha#sha256:}
+          if [ -z "$sha" ]; then
+            echo "Synara $latest has no server tarball with a digest yet"
+            exit 0
+          fi
+          sed -i -e "s/^ARG SYNARA_VERSION=.*/ARG SYNARA_VERSION=$latest/" -e "s/^ARG SYNARA_SHA256=.*/ARG SYNARA_SHA256=$sha/" synara/Dockerfile
+          git switch -c "$branch"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qam "Synara $latest"
+          git push -qf origin "$branch"
+          gh pr list --state open --json number,headRefName -q '.[] | select(.headRefName | test("^synara-[0-9]")) | .number' |
+            while read -r pr; do gh pr close "$pr" --delete-branch --comment "Superseded by Synara $latest."; done
+          gh pr create --head "$branch" --title "Synara $latest" \
+            --body "Bumps Synara from $pinned to $latest. Release notes: https://github.com/Emanuele-web04/synara/releases/tag/v$latest"
+          gh workflow run synara-build.yml --ref "$branch"

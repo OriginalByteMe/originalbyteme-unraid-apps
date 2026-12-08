@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Paseo</Name>
+  <Repository>originalbyteme/unraid-paseo:latest</Repository>
+  <Registry>https://hub.docker.com/r/originalbyteme/unraid-paseo</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/issues</Support>
+  <Project>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/tree/main/paseo</Project>
+  <ReadMe>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/paseo/README.md</ReadMe>
+  <Overview>Unofficial Unraid image for Paseo (paseo.sh, github.com/getpaseo/paseo), the open-source app for running coding agents such as Claude Code, Codex, Copilot, OpenCode and Pi in parallel on your own machines. This container runs the Paseo daemon with its bundled web UI, so the agents, projects, worktrees and terminals live on your server while the Paseo web, desktop and phone apps connect to it. Open the WebUI and sign in with the password you set, or with the one generated on the first start, which the container's console shows how to read. On top of Paseo, the image installs agent CLIs by name, clones your GitHub repositories into a Projects folder you choose and adds them to Paseo, gives the terminals bash, zsh (with optional Oh My Zsh) or fish, works with Unraid's Use Tailscale switch, and can hand the agents the Docker or libvirt socket. It can also connect to a self-hosted Paseo relay (the Paseo Relay template) instead of the public one, so phones reach the server without opening its port. This project is not affiliated with Paseo.</Overview>
+  <Category>AI: Tools:Utilities</Category>
+  <Requires>A Paseo client to connect with (the WebUI served by this container, or the desktop or phone app), and an account or API key for each agent you use.</Requires>
+  <Changes>
+### 2026-12-08
+- First release, with Paseo 0.20.1.
+  </Changes>
+  <WebUI>http://[IP]:[PORT:6767]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/templates/paseo.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/paseo/icon.png</Icon>
+  <ExtraSearchTerms>paseo agents claude claude-code codex copilot opencode pi gemini omp acp worktrees ai coding headless remote relay tailscale</ExtraSearchTerms>
+  <ExtraParams/>
+  <PostArgs/>
+  <TailscaleHostname>paseo</TailscaleHostname>
+  <TailscaleStateDir>/home/paseo/.tailscale_state</TailscaleStateDir>
+  <Config Name="Paseo port" Target="6767" Default="6767" Mode="tcp" Description="Port the web UI and the Paseo apps connect to." Type="Port" Display="always" Required="true" Mask="false">6767</Config>
+  <Config Name="Data" Target="/home/paseo" Default="/mnt/user/appdata/paseo" Mode="rw" Description="Paseo's agents, projects, settings, daemon keys, agent logins and shell settings, and the generated sign-in password." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/paseo</Config>
+  <Config Name="Projects" Target="/projects" Default="/mnt/user/appdata/paseo/projects" Mode="rw" Description="Your repositories, at /projects in the container. Point it at any share." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/paseo/projects</Config>
+  <Config Name="Password" Target="PASEO_PASSWORD" Default="" Mode="" Description="Optional. The password the web UI, the apps and the CLI sign in with. Empty generates one on the first start; read it with cat ~/.paseo-password in the container's console. Maximum 72 bytes." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Hostnames" Target="PASEO_HOSTNAMES" Default=".ts.net" Mode="" Description="Comma-separated DNS names you reach Paseo by, for example tower,tower.local,paseo.example.com. A leading dot allows the name and everything under it. IP addresses and localhost always work; .ts.net covers Tailscale's HTTPS names. Other names get a 403 Invalid Host header." Type="Variable" Display="always" Required="false" Mask="false">.ts.net</Config>
+  <Config Name="Relay enabled" Target="PASEO_RELAY_ENABLED" Default="" Mode="" Description="Optional. true connects the daemon to the relay below when it starts. Leave empty to switch the relay on from the container's console with paseo daemon pair --relay instead." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Relay address" Target="PASEO_RELAY_ENDPOINT" Default="" Mode="" Description="Optional. host:port the daemon connects to for its relay, for example 192.168.1.10:4000 for the Paseo Relay container. Empty uses Paseo's public relay, relay.paseo.sh:443." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Relay public address" Target="PASEO_RELAY_PUBLIC_ENDPOINT" Default="" Mode="" Description="Optional. host:port that phones and other clients put in their pairing link, when it differs from the relay address, for example relay.example.com:443 behind a reverse proxy. Empty uses the relay address." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Relay uses TLS" Target="PASEO_RELAY_USE_TLS" Default="" Mode="" Description="Optional. true if the relay address is wss://, false if it is ws://. Empty is false for a custom relay address and true for the public relay." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Relay public address uses TLS" Target="PASEO_RELAY_PUBLIC_USE_TLS" Default="" Mode="" Description="Optional. true if the relay public address is wss://. Empty follows Relay uses TLS. The hosted web app at app.paseo.sh needs true." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="GitHub token" Target="GH_TOKEN" Default="" Mode="" Description="Optional. A GitHub token git and gh use for cloning, pushing and pull requests." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Repositories" Target="GIT_REPOS" Default="" Mode="" Description="Optional. Space-separated owner/name (GitHub) or clone URLs. Each is cloned once into /projects and added to Paseo." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Agents" Target="AGENTS" Default="claude codex" Mode="" Description="Space-separated agent CLIs installed once into the Data folder: claude, codex, copilot, gemini, omp, opencode, pi, qwen, or any npm package name. Log in to each agent once from the container console." Type="Variable" Display="always" Required="false" Mask="false">claude codex</Config>
+  <Config Name="Shell" Target="SHELL" Default="bash|zsh|fish" Mode="" Description="Shell for Paseo's terminals and the console. tmux is installed as well." Type="Variable" Display="always" Required="true" Mask="false">bash</Config>
+  <Config Name="Oh My Zsh" Target="OH_MY_ZSH" Default="false|true" Mode="" Description="Install Oh My Zsh into the Data folder on the next start. Used when Shell is zsh." Type="Variable" Display="always" Required="false" Mask="false">false</Config>
+  <Config Name="Git user name" Target="GIT_USER_NAME" Default="" Mode="" Description="Optional. Name on the agents' commits." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Git user email" Target="GIT_USER_EMAIL" Default="" Mode="" Description="Optional. Email on the agents' commits." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Docker socket" Target="/var/run/docker.sock" Default="" Mode="rw" Description="Optional. Enter /var/run/docker.sock to let agents create and manage containers. This gives the agents root-level control of this server." Type="Path" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="libvirt socket" Target="/var/run/libvirt/libvirt-sock" Default="" Mode="rw" Description="Optional. Enter /var/run/libvirt/libvirt-sock to let agents start and manage VMs with virsh. This gives the agents root-level control of this server." Type="Path" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID the agents run as." Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group ID the agents run as." Type="Variable" Display="advanced" Required="true" Mask="false">100</Config>
+</Container>

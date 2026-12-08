@@ -1,0 +1,45 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Synara</Name>
+  <Repository>originalbyteme/unraid-synara:latest</Repository>
+  <Registry>https://hub.docker.com/r/originalbyteme/unraid-synara</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/issues</Support>
+  <Project>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/tree/main/synara</Project>
+  <ReadMe>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/synara/README.md</ReadMe>
+  <Overview>Unofficial Unraid image for Synara (trysynara.com, github.com/Emanuele-web04/synara), a workspace for coding agents such as Claude Code, Codex, Cursor and OpenCode. This container runs Synara's headless server, so the agents, projects, worktrees and terminals live on your server while you work from the web app in any browser. Run synara-pair in the container's console for a one-time pairing link, then open it with your server's address. On top of Synara, the image installs agent CLIs by name, clones your GitHub repositories into a Projects folder you choose, gives the terminals bash, zsh (with optional Oh My Zsh) or fish, works with Unraid's Use Tailscale switch, and is rebuilt for every Synara release. Optional: map the Docker or libvirt socket so agents can run their own containers and VMs.</Overview>
+  <Category>AI: Tools:Utilities</Category>
+  <Requires>An account or API key for each agent you use. Plain HTTP on your LAN needs Allow insecure remote left on; behind HTTPS (for example Tailscale Serve) fill in Public URL instead.</Requires>
+  <Changes>
+### 2026-12-08
+- First release, with Synara 1.8.1.
+  </Changes>
+  <WebUI>http://[IP]:[PORT:3773]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/templates/synara.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/synara/icon.png</Icon>
+  <ExtraSearchTerms>synara trysynara agents claude claude-code codex cursor opencode pi omp droid devin grok antigravity worktrees ai coding headless remote tailscale</ExtraSearchTerms>
+  <ExtraParams/>
+  <PostArgs/>
+  <TailscaleHostname>synara</TailscaleHostname>
+  <TailscaleStateDir>/home/synara/.tailscale_state</TailscaleStateDir>
+  <Config Name="Synara port" Target="3773" Default="3774" Mode="tcp" Description="Port the web app connects to. 3774 by default, so it does not clash with T3 Code on 3773." Type="Port" Display="always" Required="true" Mask="false">3774</Config>
+  <Config Name="Data" Target="/home/synara" Default="/mnt/user/appdata/synara" Mode="rw" Description="Synara's threads, settings, paired browsers, worktrees, agent logins and shell settings." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/synara</Config>
+  <Config Name="Projects" Target="/projects" Default="/mnt/user/appdata/synara/projects" Mode="rw" Description="Your repositories, at /projects in the container. Add projects from here in Synara. Point it at any share." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/synara/projects</Config>
+  <Config Name="Allow insecure remote" Target="SYNARA_ALLOW_INSECURE_REMOTE" Default="true|false" Mode="" Description="Synara refuses to serve plain HTTP beyond localhost unless this is true. Leave it true for http://SERVER:PORT on your LAN. Set false once Public URL is filled in." Type="Variable" Display="always" Required="false" Mask="false">true</Config>
+  <Config Name="Public URL" Target="SYNARA_PUBLIC_URL" Default="" Mode="" Description="Optional. The HTTPS address you reach Synara at through a reverse proxy or Tailscale Serve, for example https://synara.your-tailnet.ts.net, with no path. Synara then sets secure cookies and prints its pairing link at this address, so open Synara there, not at the plain HTTP address." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="GitHub token" Target="GH_TOKEN" Default="" Mode="" Description="Optional. A GitHub token git and gh use for cloning, pushing and pull requests." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Repositories" Target="GIT_REPOS" Default="" Mode="" Description="Optional. Space-separated owner/name (GitHub) or clone URLs. Each is cloned once into /projects; add it as a project in Synara." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Agents" Target="AGENTS" Default="claude codex" Mode="" Description="Space-separated agent CLIs installed once into the Data folder: claude, codex, omp, opencode, pi, or any npm package name. Log in to each agent once from the container console." Type="Variable" Display="always" Required="false" Mask="false">claude codex</Config>
+  <Config Name="Shell" Target="SHELL" Default="bash|zsh|fish" Mode="" Description="Shell for Synara's terminals and the console. tmux is installed as well." Type="Variable" Display="always" Required="true" Mask="false">bash</Config>
+  <Config Name="Oh My Zsh" Target="OH_MY_ZSH" Default="false|true" Mode="" Description="Install Oh My Zsh into the Data folder on the next start. Used when Shell is zsh." Type="Variable" Display="always" Required="false" Mask="false">false</Config>
+  <Config Name="Auth token" Target="SYNARA_AUTH_TOKEN" Default="" Mode="" Description="Optional. Synara needs a token to switch sign-in on beyond localhost. Empty generates one in the Data folder. It is not what you sign in with; pair with the link from synara-pair." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Git user name" Target="GIT_USER_NAME" Default="" Mode="" Description="Optional. Name on the agents' commits." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Git user email" Target="GIT_USER_EMAIL" Default="" Mode="" Description="Optional. Email on the agents' commits." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Docker socket" Target="/var/run/docker.sock" Default="" Mode="rw" Description="Optional. Enter /var/run/docker.sock to let agents create and manage containers. This gives the agents root-level control of this server." Type="Path" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="libvirt socket" Target="/var/run/libvirt/libvirt-sock" Default="" Mode="rw" Description="Optional. Enter /var/run/libvirt/libvirt-sock to let agents start and manage VMs with virsh. This gives the agents root-level control of this server." Type="Path" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID the agents run as." Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group ID the agents run as." Type="Variable" Display="advanced" Required="true" Mask="false">100</Config>
+</Container>
