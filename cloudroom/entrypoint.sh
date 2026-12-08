@@ -153,6 +153,7 @@ if [ -n "${CLOUDROOM_TOKEN:-}" ]; then
   token_hint="the Token setting"
 else
   token_file=$state/token
+  # shellcheck disable=SC2016 # $1 is expanded by the inner sh, as the runtime user
   [ -s "$token_file" ] || as_cr sh -c 'umask 077 && python3 -c "import secrets; print(secrets.token_hex(32))" > "$1"' sh "$token_file"
   CLOUDROOM_TOKEN=$(<"$token_file")
   token_at=".cloudroom/token in the Data folder"
@@ -165,6 +166,7 @@ printf 'Cloudroom core on port 9840. API token: %s. Connect the app with this se
 # Core starts agents with an empty environment plus the NAME=value lines of this
 # file, so GH_TOKEN reaches them (and gh and git's credential helper) only from here.
 agent_env=$state/history/environment
+# shellcheck disable=SC2016 # $1 is expanded by the inner sh, as the runtime user
 { grep -v '^GH_TOKEN=' "$agent_env" 2>/dev/null || true; [ -z "${GH_TOKEN:-}" ] || printf 'GH_TOKEN=%s\n' "$GH_TOKEN"; } |
   as_cr sh -c 'umask 077 && cat > "$1.new" && mv "$1.new" "$1"' sh "$agent_env"
 

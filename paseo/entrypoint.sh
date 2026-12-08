@@ -131,6 +131,7 @@ password_file=$HOME/.paseo-password
 if [ -n "${PASEO_PASSWORD:-}" ]; then
   signin='sign in with the PASEO_PASSWORD you set'
 else
+  # shellcheck disable=SC2016 # $1 is expanded by the inner sh, as the runtime user
   [ -s "$password_file" ] ||
     as_paseo sh -c 'umask 077 && head -c 24 /dev/urandom | base64 | tr "+/" "-_" > "$1"' sh "$password_file"
   PASEO_PASSWORD=$(<"$password_file")
