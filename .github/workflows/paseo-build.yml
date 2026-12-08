@@ -1,0 +1,213 @@
+name: paseo-build
+
+# Every push and pull request that touches Paseo builds and smoke-tests both
+# images: Paseo at the version pinned in paseo/Dockerfile and the self-hosted
+# relay at the paseo-relay commit pinned in paseo-relay/Dockerfile. A push to
+# main publishes each image to Docker Hub when that has no image for its pin
+# yet, which is what merging a paseo-bump pull request does. A manual run with
+# `publish` ticked publishes both regardless. Community Apps reads an image's
+# Last Update date from Docker Hub.
+on:
+  push:
+    paths: &paths
+      - common/**
+      - paseo/**
+      - paseo-relay/**
+      - templates/paseo.xml
+      - templates/paseo-relay.xml
+      - ca_profile.xml
+      - .github/workflows/paseo-build.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Push the tested images to Docker Hub (adds :latest on main)
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+env:
+  IMAGE: docker.io/originalbyteme/unraid-paseo
+  RELAY_IMAGE: docker.io/originalbyteme/unraid-paseo-relay
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint
+        run: |
+          shellcheck paseo/entrypoint.sh paseo/onboard-connect paseo-relay/entrypoint.sh common/onboard
+          python3 -c 'import sys, xml.etree.ElementTree as E; [E.parse(f) for f in sys.argv[1:]]' templates/*.xml ca_profile.xml
+
+      - name: Build
+        run: |
+          ref=$(sed -n 's/^ARG PASEO_RELAY_REF=//p' paseo-relay/Dockerfile)
+          echo "VERSION=$(sed -n 's/^ARG PASEO_VERSION=//p' paseo/Dockerfile)" >> "$GITHUB_ENV"
+          echo "RELAY_VERSION=${ref:0:12}" >> "$GITHUB_ENV"
+          docker build --build-context common=common -t unraid-paseo:test paseo
+          docker build -t unraid-paseo-relay:test paseo-relay
+
+      - name: PUID and PGID move the paseo account
+        run: |
+          ids=$(docker run --rm -e PUID=1234 -e PGID=4321 unraid-paseo:test sh -c 'echo "$(id -u):$(id -g)"')
+          echo "$ids"
+          test "$ids" = 1234:4321
+
+      - name: Agents can use a mapped Docker socket
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock unraid-paseo:test docker ps
+
+      - name: Agent names install their npm packages, and omp runs on Bun
+        run: docker run --rm -e AGENTS='OMP, claude' unraid-paseo:test sh -c 'omp --version && claude --version'
+
+      - name: Settings left empty are dropped before Paseo reads them
+        run: |
+          out=$(docker run --rm -e PASEO_RELAY_ENDPOINT= -e PASEO_HOSTNAMES=.kept unraid-paseo:test env)
+          test "$(grep -c '^PASEO_RELAY_ENDPOINT=' <<<"$out")" = 0
+          grep -qx 'PASEO_HOSTNAMES=.kept' <<<"$out"
+
+      - name: Relay starts as nobody, ignores empty settings and answers its probes
+        run: |
+          docker network create paseo-test
+          docker run -d --name relay --network paseo-test -p 4000:4000 -e PASEO_RELAY_DRAIN= unraid-paseo-relay:test
+          for _ in $(seq 60); do
+            curl -fsS http://127.0.0.1:4000/ready >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker logs relay
+          test "$(curl -fsS http://127.0.0.1:4000/health)" = '{"status":"ok"}'
+          test "$(curl -fsS http://127.0.0.1:4000/ready)" = '{"status":"ready"}'
+          curl -fsS http://127.0.0.1:4000/metrics | grep -q '^paseo_relay_ready 1$'
+          test "$(docker exec relay id -u)" = 99
+          out=$(echo exit | timeout 30 docker exec -i relay bash -i 2>&1 || true)
+          grep -q 'Paseo relay:' <<<"$out"
+
+      - name: Server generates a password, rejects unauthenticated requests, pairs through the relay and lists GIT_REPOS as a project across restarts
+        run: |
+          docker run -d --name paseo --network paseo-test -p 6767:6767 \
+            -e PASEO_HOSTNAMES=.example.test \
+            -e PASEO_RELAY_ENABLED=true -e PASEO_RELAY_ENDPOINT=relay:4000 \
+            -e PASEO_RELAY_PUBLIC_ENDPOINT=relay.example.net:443 -e PASEO_RELAY_PUBLIC_USE_TLS=true \
+            -e GIT_REPOS=octocat/Hello-World -e SHELL=zsh -e OH_MY_ZSH=true unraid-paseo:test
+          base=http://127.0.0.1:6767
+          ready() {
+            for _ in $(seq 90); do
+              curl -fsS $base/api/health >/dev/null 2>&1 && return
+              sleep 2
+            done
+            return 1
+          }
+          relay_sessions() {
+            for _ in $(seq 30); do
+              curl -fsS http://127.0.0.1:4000/metrics | grep -q '^paseo_relay_active_sessions [1-9]' && return
+              sleep 2
+            done
+            return 1
+          }
+          ready || true
+          for _ in $(seq 30); do
+            docker logs paseo 2>&1 | grep -q 'added /projects/Hello-World to Paseo' && break
+            sleep 2
+          done
+          docker logs paseo > paseo.log 2>&1
+          grep -e '\[unraid-paseo\]' -e '"level":50' paseo.log || true
+          ready
+          password=$(docker exec paseo cat /home/paseo/.paseo-password)
+          echo "::add-mask::$password"
+          test "${#password}" -ge 20
+          test "$(grep -cF -e "$password" paseo.log)" = 0
+          test "$(grep -c '\[unraid-paseo\] WARNING' paseo.log)" = 0
+          test "$(curl -s -o /dev/null -w '%{http_code}' $base/api/status)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer not-the-password' $base/api/status)" = 401
+          curl -fsS -H "Authorization: Bearer $password" $base/api/status | jq -e '.status == "server_info" and .passwordConfigured == true'
+          curl -fsS $base/ | grep -q '<title>Paseo</title>'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: paseo.example.test' $base/api/health)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.test' $base/api/health)" = 403
+          relay_sessions
+          url=$(docker exec -u paseo paseo paseo daemon pair --json | jq -r .url)
+          python3 -c 'import base64, json, sys; s = sys.argv[1].split("#offer=")[1]; print(json.dumps(json.loads(base64.urlsafe_b64decode(s + "=" * (-len(s) % 4)))["relay"]))' "$url" \
+            | jq -e '.endpoint == "relay.example.net:443" and .useTls == true'
+          docker exec -u paseo paseo paseo project ls --json | jq -e 'map(.path) | index("/projects/Hello-World")'
+          test "$(docker exec paseo stat -c %u /projects/Hello-World)" = 99
+          test "$(docker exec paseo getent passwd paseo | cut -d: -f7)" = /usr/bin/zsh
+          docker exec paseo test -f /home/paseo/.oh-my-zsh/oh-my-zsh.sh
+          console() {
+            { printf 'n\n%.0s' $(seq 6); echo 'echo "shell as $(id -un)"; exit'; } |
+              timeout 60 script -qec 'docker exec -it paseo bash' /dev/null
+          }
+          console | tee first.out
+          console | tee second.out
+          grep -q '\[ \] GitHub' first.out
+          grep -q 'cat ~/.paseo-password' first.out
+          test "$(grep -c GitHub second.out)" = 0
+          grep -q 'shell as paseo' second.out
+          docker restart paseo
+          ready
+          sleep 5
+          test "$(docker exec paseo cat /home/paseo/.paseo-password)" = "$password"
+          curl -fsS -H "Authorization: Bearer $password" $base/api/status >/dev/null
+          test "$(docker logs paseo 2>&1 | grep -c 'added /projects/Hello-World to Paseo')" = 1
+          relay_sessions
+
+      - name: A password set in the environment is used as it is
+        run: |
+          docker run -d --name paseo-env -p 6768:6767 -e PASEO_PASSWORD=from-env unraid-paseo:test
+          for _ in $(seq 90); do
+            curl -fsS http://127.0.0.1:6768/api/health >/dev/null 2>&1 && break
+            sleep 2
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:6768/api/status)" = 401
+          curl -fsS -H 'Authorization: Bearer from-env' http://127.0.0.1:6768/api/status | jq -e '.passwordManagedByEnv == true'
+          docker exec paseo-env test ! -e /home/paseo/.paseo-password
+          { printf 'n\n%.0s' $(seq 6); echo 'exit'; } |
+            timeout 60 script -qec 'docker exec -it paseo-env bash' /dev/null | tee console.out
+          grep -q 'PASEO_PASSWORD you set' console.out
+
+      - name: Merge automated bump PR
+        if: github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'paseo-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "Smoke tests passed. Merging ${{ github.ref_name }} into main..."
+          # GitHub holds the bump pull request's own pull_request run for approval
+          # and marks it failed once the pull request merges or closes. Nobody
+          # approves it, since the dispatched run is the test, so delete it.
+          gh run list --repo "$GITHUB_REPOSITORY" --branch "${{ github.ref_name }}" --event pull_request \
+            --status action_required --json databaseId -q '.[].databaseId' |
+            while read -r run; do gh run delete "$run" --repo "$GITHUB_REPOSITORY" < /dev/null || true; done
+          # --repo merges and deletes the branch on GitHub only; without it gh also
+          # switches the checkout to main, which the shallow checkout does not have.
+          gh pr merge "${{ github.ref_name }}" --repo "$GITHUB_REPOSITORY" --merge --delete-branch
+          echo "Triggering publish on main..."
+          gh workflow run paseo-build.yml --ref main -f publish=true
+
+      - name: Publish
+        # Forks have no registry credentials, so only the upstream repository publishes.
+        if: >-
+          github.repository_owner == 'OriginalByteMe'
+          && (inputs.publish || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          echo "$DOCKERHUB_TOKEN" | docker login docker.io -u originalbyteme --password-stdin
+          publish() {
+            local image=$1 version=$2 local_tag=$3
+            if [ "$GITHUB_EVENT_NAME" = push ] && docker manifest inspect "$image:$version" >/dev/null 2>&1; then
+              echo "$image:$version is already published"
+              return
+            fi
+            tags="$image:$version"
+            if [ "$GITHUB_REF" = refs/heads/main ]; then tags="$tags $image:latest"; fi
+            for tag in $tags; do
+              docker tag "$local_tag" "$tag"
+              docker push "$tag"
+            done
+          }
+          publish "$IMAGE" "$VERSION" unraid-paseo:test
+          publish "$RELAY_IMAGE" "$RELAY_VERSION" unraid-paseo-relay:test

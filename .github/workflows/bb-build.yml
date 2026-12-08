@@ -1,0 +1,151 @@
+name: bb-build
+
+# Every push and pull request that touches bb builds and smoke-tests the image
+# at the bb version pinned in bb/Dockerfile. A push to main publishes it to
+# Docker Hub when that has no image for that version yet, which is what merging
+# a bb-bump pull request does. A manual run with `publish` ticked publishes it
+# regardless. Community Apps reads an image's Last Update date from Docker Hub.
+on:
+  push:
+    paths: &paths
+      - common/**
+      - bb/**
+      - templates/bb.xml
+      - ca_profile.xml
+      - .github/workflows/bb-build.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Push the tested image to Docker Hub (adds :latest on main)
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+env:
+  IMAGE: docker.io/originalbyteme/unraid-bb
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint
+        run: |
+          shellcheck bb/entrypoint.sh bb/onboard-connect common/onboard
+          python3 -c 'import sys, xml.etree.ElementTree as E; [E.parse(f) for f in sys.argv[1:]]' templates/*.xml ca_profile.xml
+
+      - name: Build
+        run: |
+          echo "VERSION=$(sed -n 's/^ARG BB_VERSION=//p' bb/Dockerfile)" >> "$GITHUB_ENV"
+          docker build --build-context common=common -t unraid-bb:test bb
+
+      - name: PUID and PGID move the bb account
+        run: |
+          ids=$(docker run --rm -e PUID=1234 -e PGID=4321 unraid-bb:test sh -c 'echo "$(id -u):$(id -g)"')
+          echo "$ids"
+          test "$ids" = 1234:4321
+
+      - name: Agents can use a mapped Docker socket
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock unraid-bb:test docker ps
+
+      - name: Agent names install their npm packages, and omp runs on Bun
+        run: docker run --rm -e AGENTS='OMP, claude' unraid-bb:test sh -c 'omp --version && claude --version'
+
+      # The pairing codes and the local token never reach the container log, so
+      # printing it is safe. A release without sign-in must say so in the log; a
+      # release with it must refuse an unauthenticated request and let a paired
+      # one through.
+      - name: Server starts, adds GIT_REPOS as a project across restarts, answers the right hosts and only signed-in devices
+        run: |
+          docker run -d --name unraid-bb -p 38886:38886 -e BB_APP_URL=http://tower:38886 -e BB_TELEMETRY= \
+            -e GIT_REPOS=octocat/Hello-World -e SHELL=zsh -e OH_MY_ZSH=true unraid-bb:test
+          wait_for_log() {
+            for _ in $(seq 90); do
+              docker logs unraid-bb > bb.log 2>&1
+              [ "$(grep -c -e "$1" bb.log)" -ge "$2" ] && return
+              sleep 2
+            done
+            return 1
+          }
+          wait_for_log 'added /projects/Hello-World to bb' 1 || true
+          docker restart unraid-bb
+          wait_for_log 'bb is ready' 2 || true
+          cat bb.log
+          test "$(grep -c 'bb is ready' bb.log)" = 2
+          test "$(grep -c 'added /projects/Hello-World to bb' bb.log)" = 1
+          test "$(grep '\[unraid-bb\] WARNING' bb.log | grep -vc 'has no sign-in' || true)" = 0
+
+          api=http://127.0.0.1:38886
+          http() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          has_project() { jq -e '[.[].sources[]?.path] | index("/projects/Hello-World")'; }
+          curl -fsS $api/ | grep -q '<title>bb</title>'
+          curl -fsS $api/health | jq -e .ok
+          test "$(http -H 'Host: evil.example:38886' $api/api/v1/projects)" = 403
+          test "$(http -H 'Host: tower:38886' $api/api/v1/projects)" != 403
+          test "$(docker exec unraid-bb stat -c %u /projects/Hello-World)" = 99
+          test "$(docker exec unraid-bb getent passwd bb | cut -d: -f7)" = /usr/bin/zsh
+          docker exec unraid-bb test -f /home/bb/.oh-my-zsh/oh-my-zsh.sh
+
+          if docker exec unraid-bb bb access --help >/dev/null 2>&1; then
+            grep -q '\[unraid-bb\] bb has sign-in' bb.log
+            test "$(http $api/api/v1/projects)" = 401
+            pairing=$(docker exec -u bb unraid-bb bb access pair --json | jq -r .code)
+            redeem() { curl -s -H 'content-type: application/json' -d "{\"kind\":\"browser\",\"code\":\"$pairing\"}" "$@" $api/api/v1/access/pairings/redeem; }
+            redeem -c jar | jq -e '.kind == "browser"'
+            curl -fsS -b jar $api/api/v1/projects | has_project
+            test "$(redeem -o /dev/null -w '%{http_code}')" = 401
+          else
+            echo "bb $VERSION has no sign-in: checking that the log says so, and that the port answers anyone"
+            grep -q '\[unraid-bb\] WARNING: this bb release has no sign-in' bb.log
+            curl -fsS $api/api/v1/projects | has_project
+          fi
+
+      - name: The Console walks through the sign-ins on its first open only, then opens the shell
+        run: |
+          console() {
+            { printf 'n\n%.0s' $(seq 6); echo 'echo "shell as $(id -un)"; exit'; } |
+              script -qec 'docker exec -it unraid-bb bash' /dev/null
+          }
+          console | tee first.out
+          console | tee second.out
+          grep -q '\[ \] GitHub' first.out
+          grep -q 'http://<server>:38886' first.out
+          test "$(grep -c GitHub second.out)" = 0
+          grep -q 'shell as bb' second.out
+
+      - name: Merge automated bump PR
+        if: github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'bb-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run list --repo "$GITHUB_REPOSITORY" --branch "${{ github.ref_name }}" --event pull_request \
+            --status action_required --json databaseId -q '.[].databaseId' |
+            while read -r run; do gh run delete "$run" --repo "$GITHUB_REPOSITORY" < /dev/null || true; done
+          gh pr merge "${{ github.ref_name }}" --repo "$GITHUB_REPOSITORY" --merge --delete-branch
+          gh workflow run bb-build.yml --ref main -f publish=true
+
+      - name: Publish
+        if: >-
+          github.repository_owner == 'OriginalByteMe'
+          && (inputs.publish || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          echo "$DOCKERHUB_TOKEN" | docker login docker.io -u originalbyteme --password-stdin
+          if [ "$GITHUB_EVENT_NAME" = push ] && docker manifest inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
+            echo "$IMAGE:$VERSION is already published"
+            exit 0
+          fi
+          tags="$IMAGE:$VERSION"
+          if [ "$GITHUB_REF" = refs/heads/main ]; then tags="$tags $IMAGE:latest"; fi
+          for tag in $tags; do
+            docker tag unraid-bb:test "$tag"
+            docker push "$tag"
+          done

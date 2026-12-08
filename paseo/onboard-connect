@@ -1,0 +1,12 @@
+#!/bin/bash
+set -uo pipefail
+
+if [ -n "${PASEO_PASSWORD:-}" ]; then
+  row x Password 'the PASEO_PASSWORD you set'
+else
+  row x Password 'made on first start, kept in the Data folder'
+  more 'Show it with: cat ~/.paseo-password'
+fi
+info Open 'http://<server>:6767, then sign in with the password'
+want 'Make a pairing link for the phone app over a relay?' || exit 0
+paseo daemon pair --relay

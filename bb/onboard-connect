@@ -1,0 +1,11 @@
+#!/bin/bash
+info WebUI 'http://<server>:38886'
+if bb access --help >/dev/null 2>&1; then
+  if want 'Make a pairing code for a new device?'; then
+    bb access pair
+    more 'Enter the code in the WebUI. It works once, for 10 minutes.'
+  fi
+else
+  info Sign-in 'this bb release has none, so keep the port on your LAN or tailnet'
+fi
+info Outside 'Tailscale, or bb account login for a getbb.app address'

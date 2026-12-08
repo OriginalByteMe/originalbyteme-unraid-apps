@@ -1,0 +1,95 @@
+name: paseo-bump
+
+# Every 6 hours, compares Paseo's latest stable release with the version pinned
+# in paseo/Dockerfile, and the paseo-relay main branch, which publishes no
+# releases, with the commit pinned in paseo-relay/Dockerfile. Each one that has
+# moved gets its own pull request that bumps the pin, closes older bump pull
+# requests of its kind, and runs paseo-build.yml on the branch, since a pull
+# request opened with the workflow token does not trigger it. That workflow
+# builds and tests both images together. Closing a bump pull request skips
+# that version. Merging one publishes the image. When a pinned version is
+# already the latest but missing from Docker Hub, it publishes main again.
+on:
+  schedule:
+    - cron: "52 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    # Forks cannot open pull requests with the workflow token or publish images.
+    if: github.repository_owner == 'OriginalByteMe'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(git rev-parse HEAD)
+          republish=false
+          # Publish main again if an image's pinned version never reached Docker
+          # Hub, as when the publish after an automatic merge failed. Only a 404
+          # counts: a rebuild pushes a new digest under the same tags, so a 429 or
+          # 5xx must not make Unraid offer everyone an update that isn't one.
+          missing() {
+            local tag_url="https://hub.docker.com/v2/repositories/originalbyteme/$1/tags/$2"
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' "$tag_url")" = 404 ]; then
+              echo "$1:$2 is not on Docker Hub; publishing main"
+              republish=true
+            fi
+          }
+          # branch, title, body, file, sed expression and the pattern for older branches of this kind
+          bump() {
+            local branch=$1 title=$2 body=$3 file=$4 expr=$5 older=$6
+            if [ -n "$(gh pr list --head "$branch" --state all --json number -q '.[].number')" ]; then
+              echo "$branch already has a pull request"
+              return
+            fi
+            git switch -q --detach "$base"
+            sed -i "$expr" "$file"
+            git switch -q -c "$branch"
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -qam "$title"
+            git push -qf origin "$branch"
+            gh pr list --state open --json number,headRefName -q ".[] | select(.headRefName | test(\"$older\")) | .number" |
+              while read -r pr; do gh pr close "$pr" --delete-branch --comment "Superseded by $title."; done
+            gh pr create --head "$branch" --title "$title" --body "$body"
+            gh workflow run paseo-build.yml --ref "$branch"
+          }
+
+          pinned=$(sed -n 's/^ARG PASEO_VERSION=//p' paseo/Dockerfile)
+          # The latest release, which excludes betas and other prereleases.
+          latest=$(gh release view --repo getpaseo/paseo --json tagName -q .tagName)
+          latest=${latest#v}
+          if [ "$(printf '%s\n' "$pinned" "$latest" | sort -V | tail -n1)" = "$pinned" ]; then
+            echo "Paseo $pinned is the latest release"
+            missing unraid-paseo "$pinned"
+          # The image installs from npm, which can lag a release by a few minutes.
+          elif ! curl -fsS -o /dev/null "https://registry.npmjs.org/@getpaseo%2Fcli/$latest"; then
+            echo "Paseo $latest is not on npm yet"
+          else
+            bump "paseo-$latest" "Paseo $latest" \
+              "Bumps Paseo from $pinned to $latest. Release notes: https://github.com/getpaseo/paseo/releases/tag/v$latest" \
+              paseo/Dockerfile "s/^ARG PASEO_VERSION=.*/ARG PASEO_VERSION=$latest/" '^paseo-[0-9]'
+          fi
+
+          relay_pinned=$(sed -n 's/^ARG PASEO_RELAY_REF=//p' paseo-relay/Dockerfile)
+          relay_latest=$(gh api repos/getpaseo/paseo-relay/commits/main -q .sha)
+          if [ "$relay_latest" = "$relay_pinned" ] ||
+            [ "$(gh api "repos/getpaseo/paseo-relay/compare/$relay_pinned...$relay_latest" -q .status)" != ahead ]; then
+            echo "paseo-relay $relay_pinned is the latest commit"
+            missing unraid-paseo-relay "${relay_pinned:0:12}"
+          else
+            bump "paseo-relay-${relay_latest:0:12}" "Paseo relay ${relay_latest:0:7}" \
+              "Bumps the Paseo relay from ${relay_pinned:0:7} to ${relay_latest:0:7}. Changes: https://github.com/getpaseo/paseo-relay/compare/$relay_pinned...$relay_latest" \
+              paseo-relay/Dockerfile "s/^ARG PASEO_RELAY_REF=.*/ARG PASEO_RELAY_REF=$relay_latest/" '^paseo-relay-[0-9a-f]'
+          fi
+
+          if [ "$republish" = true ]; then
+            gh workflow run paseo-build.yml --ref main -f publish=true
+          fi

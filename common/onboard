@@ -4,6 +4,8 @@ set -uo pipefail
 app=openbot
 command -v herdr >/dev/null && app=herdr
 command -v t3 >/dev/null && app=t3code
+app=${ONBOARD_APP:-$app}
+connect_hook=/usr/local/lib/onboard/connect
 first_run_done=$HOME/.config/onboard/done
 
 banner() {
@@ -152,6 +154,10 @@ main() {
       ;;
     t3code) pair ;;
     openbot) info Devices 'run openbot mobile-connect and scan the code' ;;
+    *)
+      export -f row info more want
+      [ ! -x "$connect_hook" ] || "$connect_hook"
+      ;;
   esac
   rule 'Next'
   info 'Run again' onboard

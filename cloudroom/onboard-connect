@@ -1,0 +1,14 @@
+#!/bin/bash
+set -uo pipefail
+
+info() { printf '       %-13s %s\n' "$1" "$2"; }
+more() { printf '%21s%s\n' '' "$1"; }
+
+if [ -n "${CLOUDROOM_TOKEN:-}" ]; then
+  info 'API token' 'the Token setting of this container'
+else
+  info 'API token' 'run cat ~/.cloudroom/token'
+fi
+info Server 'HTTPS through Tailscale, or http://<server>:9840'
+more 'In the Cloudroom app choose Connect your own Core and enter'
+more 'the server address and the token.'

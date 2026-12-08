@@ -1,0 +1,35 @@
+#!/bin/bash
+# Prints the one-time pairing link the running Synara server made at startup.
+# Synara has no command for a new one: the link works once, expires after five
+# minutes and is also in the container's log. Restarting the container makes
+# the next. --token prints only the credential, for scripts.
+set -euo pipefail
+
+state=${SYNARA_HOME:-$HOME/.synara}/userdata
+ttl=300
+
+line=$(grep -F pairingUrl "$state/logs/server.log" 2>/dev/null | tail -n 1 || true)
+url=$(grep -o 'https\?://[^\\" ]*/pair#token=[A-Za-z0-9]*' <<<"$line" || true)
+created=$(grep -o 'timestamp=[^ ]*' <<<"$line" | cut -d= -f2 || true)
+started=$(jq -r '.startedAt // empty' "$state/server-runtime.json" 2>/dev/null || true)
+
+# The log keeps every earlier start's link; only the running server's counts.
+if [ -z "$url" ] || [[ -n $started && $created < $started ]]; then
+  echo "synara-pair: the server has not printed its pairing link yet; try again in a few seconds." >&2
+  exit 1
+fi
+left=$((ttl - ($(date +%s) - $(date -d "$created" +%s))))
+if [ "$left" -le 0 ]; then
+  echo "synara-pair: the pairing link has expired; restart the container for a new one." >&2
+  exit 1
+fi
+
+if [ "${1:-}" = --token ]; then
+  echo "${url##*token=}"
+  exit 0
+fi
+echo "$url"
+echo "It works once and expires in $((left / 60)) min $((left % 60)) s."
+case $url in
+  http://localhost:*) echo "Open it on the device you are pairing, with the server's address and port in place of localhost:3773." ;;
+esac
