@@ -9,6 +9,7 @@ name: cloudroom-build
 on:
   push:
     paths: &paths
+      - common/**
       - cloudroom/**
       - templates/cloudroom.xml
       - ca_profile.xml
@@ -23,7 +24,9 @@ on:
         default: false
 
 permissions:
-  contents: read
+  actions: write
+  contents: write
+  pull-requests: write
 
 env:
   IMAGE: docker.io/originalbyteme/unraid-cloudroom
@@ -36,13 +39,13 @@ jobs:
 
       - name: Lint
         run: |
-          shellcheck cloudroom/entrypoint.sh
+          shellcheck cloudroom/entrypoint.sh cloudroom/onboard-connect common/onboard
           python3 -c 'import sys, xml.etree.ElementTree as E; [E.parse(f) for f in sys.argv[1:]]' templates/*.xml ca_profile.xml
 
       - name: Build
         run: |
           echo "VERSION=$(sed -n 's/^ARG CLOUDROOM_VERSION=//p' cloudroom/Dockerfile)" >> "$GITHUB_ENV"
-          docker build -t unraid-cloudroom:test cloudroom
+          docker build --build-context common=common -t unraid-cloudroom:test cloudroom
 
       - name: PUID and PGID move the cloudroom account
         run: |
@@ -85,7 +88,7 @@ jobs:
           token=$(docker exec cr cat /home/cloudroom/.cloudroom/token)
           test "${#token}" = 64
           test "$(docker exec cr stat -c %a /home/cloudroom/.cloudroom/token)" = 600
-          docker exec cr cat /etc/cloudroom/console-hint | grep -F 'cat ~/.cloudroom/token'
+          docker exec cr test ! -e /etc/cloudroom/console-hint
           if grep -qF "$token" cr.log; then echo "the token is in the log"; exit 1; fi
           api=http://127.0.0.1:9840
           test "$(curl -s -o /dev/null -w '%{http_code}' $api/v1/ready)" = 401
@@ -103,8 +106,9 @@ jobs:
           docker exec cr test -f /home/cloudroom/.oh-my-zsh/oh-my-zsh.sh
           docker exec cr test -f /home/cloudroom/.claude/skills/room-cli/SKILL.md
           docker exec cr test -S /run/cloudroom/preview.sock
+          docker exec cr test -d /projects/Hello-World/.git
 
-      - name: A token set by the user is used, and the Console says where it is
+      - name: A token set by the user is used, and the Console signs in on its first open only, then says where the token is
         run: |
           token=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
           docker run -d --name cr2 -p 9841:9840 -e CLOUDROOM_TOKEN="$token" unraid-cloudroom:test
@@ -115,13 +119,34 @@ jobs:
           docker exec cr2 test ! -e /home/cloudroom/.cloudroom/token
           docker logs cr2 > cr2.log 2>&1
           if grep -qF "$token" cr2.log; then echo "the token is in the log"; exit 1; fi
-          out=$(echo 'id -u' | docker exec -i cr2 bash -i 2>&1 || true)
-          echo "$out"
-          grep -q 'the Token setting' <<<"$out"
-          grep -qx 99 <<<"$out"
+          console() {
+            { printf 'n\n%.0s' 1 2 3; echo 'echo "shell as $(id -un) $(id -u)"; exit'; } |
+              script -qec 'docker exec -it cr2 bash' /dev/null
+          }
+          console | tee first.out
+          console | tee second.out
+          grep -q '\[ \] GitHub' first.out
+          grep -q 'the Token setting' first.out
+          if grep -qF "$token" first.out; then echo "the token is in the Console"; exit 1; fi
+          test "$(grep -c GitHub second.out)" = 0
+          grep -q 'shell as cloudroom 99' second.out
+          docker exec cr /usr/local/lib/onboard/connect | grep -F 'cat ~/.cloudroom/token'
+
+      - name: Merge automated bump PR
+        if: github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'cloudroom-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run list --repo "$GITHUB_REPOSITORY" --branch "${{ github.ref_name }}" --event pull_request \
+            --status action_required --json databaseId -q '.[].databaseId' |
+            while read -r run; do gh run delete "$run" --repo "$GITHUB_REPOSITORY" < /dev/null || true; done
+          gh pr merge "${{ github.ref_name }}" --repo "$GITHUB_REPOSITORY" --merge --delete-branch
+          gh workflow run cloudroom-build.yml --ref main -f publish=true
 
       - name: Publish
-        if: inputs.publish || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: >-
+          github.repository_owner == 'OriginalByteMe'
+          && (inputs.publish || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
         env:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |

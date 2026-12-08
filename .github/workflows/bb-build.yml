@@ -8,6 +8,7 @@ name: bb-build
 on:
   push:
     paths: &paths
+      - common/**
       - bb/**
       - templates/bb.xml
       - ca_profile.xml
@@ -22,7 +23,9 @@ on:
         default: false
 
 permissions:
-  contents: read
+  actions: write
+  contents: write
+  pull-requests: write
 
 env:
   IMAGE: docker.io/originalbyteme/unraid-bb
@@ -35,13 +38,13 @@ jobs:
 
       - name: Lint
         run: |
-          shellcheck bb/entrypoint.sh
+          shellcheck bb/entrypoint.sh bb/onboard-connect common/onboard
           python3 -c 'import sys, xml.etree.ElementTree as E; [E.parse(f) for f in sys.argv[1:]]' templates/*.xml ca_profile.xml
 
       - name: Build
         run: |
           echo "VERSION=$(sed -n 's/^ARG BB_VERSION=//p' bb/Dockerfile)" >> "$GITHUB_ENV"
-          docker build -t unraid-bb:test bb
+          docker build --build-context common=common -t unraid-bb:test bb
 
       - name: PUID and PGID move the bb account
         run: |
@@ -54,14 +57,6 @@ jobs:
 
       - name: Agent names install their npm packages, and omp runs on Bun
         run: docker run --rm -e AGENTS='OMP, claude' unraid-bb:test sh -c 'omp --version && claude --version'
-
-      # Skips the entrypoint, so bash starts as root the way Unraid's Console does.
-      - name: The Console opens as the bb account and says how to sign in
-        run: |
-          out=$(printf 'echo console-user=$(id -un)\n' | docker run --rm -i --entrypoint bash unraid-bb:test -i 2>&1)
-          echo "$out"
-          grep -q 'bb access pair' <<<"$out"
-          grep -q 'console-user=bb' <<<"$out"
 
       # The pairing codes and the local token never reach the container log, so
       # printing it is safe. A release without sign-in must say so in the log; a
@@ -112,8 +107,34 @@ jobs:
             curl -fsS $api/api/v1/projects | has_project
           fi
 
+      - name: The Console walks through the sign-ins on its first open only, then opens the shell
+        run: |
+          console() {
+            { printf 'n\n%.0s' $(seq 6); echo 'echo "shell as $(id -un)"; exit'; } |
+              script -qec 'docker exec -it unraid-bb bash' /dev/null
+          }
+          console | tee first.out
+          console | tee second.out
+          grep -q '\[ \] GitHub' first.out
+          grep -q 'http://<server>:38886' first.out
+          test "$(grep -c GitHub second.out)" = 0
+          grep -q 'shell as bb' second.out
+
+      - name: Merge automated bump PR
+        if: github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'bb-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run list --repo "$GITHUB_REPOSITORY" --branch "${{ github.ref_name }}" --event pull_request \
+            --status action_required --json databaseId -q '.[].databaseId' |
+            while read -r run; do gh run delete "$run" --repo "$GITHUB_REPOSITORY" < /dev/null || true; done
+          gh pr merge "${{ github.ref_name }}" --repo "$GITHUB_REPOSITORY" --merge --delete-branch
+          gh workflow run bb-build.yml --ref main -f publish=true
+
       - name: Publish
-        if: inputs.publish || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: >-
+          github.repository_owner == 'OriginalByteMe'
+          && (inputs.publish || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
         env:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |

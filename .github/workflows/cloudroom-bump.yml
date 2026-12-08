@@ -18,6 +18,8 @@ permissions:
 
 jobs:
   bump:
+    # Forks cannot open pull requests with the workflow token or publish images.
+    if: github.repository_owner == 'OriginalByteMe'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +36,15 @@ jobs:
           [ -n "$latest" ] || { echo "no core release found"; exit 1; }
           if [ "$(printf '%s\n' "$pinned" "$latest" | sort -V | tail -n1)" = "$pinned" ]; then
             echo "Cloudroom core $pinned is the latest release"
+            # Publish main again if its version never reached Docker Hub, as when
+            # the publish after an automatic merge failed. Only a 404 counts: a
+            # rebuild pushes a new digest under the same tags, so a 429 or 5xx must
+            # not make Unraid offer everyone an update that isn't one.
+            tag_url="https://hub.docker.com/v2/repositories/originalbyteme/unraid-cloudroom/tags/$pinned"
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' "$tag_url")" = 404 ]; then
+              echo "unraid-cloudroom:$pinned is not on Docker Hub; publishing main"
+              gh workflow run cloudroom-build.yml --ref main -f publish=true
+            fi
             exit 0
           fi
           branch=cloudroom-$latest
@@ -48,8 +59,13 @@ jobs:
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -qam "Cloudroom core $latest"
           git push -qf origin "$branch"
-          gh pr list --state open --json number,headRefName -q '.[] | select(.headRefName | test("^cloudroom-[0-9]")) | .number' |
-            while read -r pr; do gh pr close "$pr" --delete-branch --comment "Superseded by Cloudroom core $latest."; done
+          gh pr list --state open --json number,headRefName -q '.[] | select(.headRefName | test("^cloudroom-[0-9]")) | "\(.number) \(.headRefName)"' |
+            while read -r pr old; do
+              # Its held pull_request run would turn red when it closes; see cloudroom-build.yml.
+              gh run list --branch "$old" --event pull_request --status action_required --json databaseId -q '.[].databaseId' < /dev/null |
+                while read -r run; do gh run delete "$run" < /dev/null || true; done
+              gh pr close "$pr" --delete-branch --comment "Superseded by Cloudroom core $latest." < /dev/null
+            done
           gh pr create --head "$branch" --title "Cloudroom core $latest" \
             --body "Bumps Cloudroom core from $pinned to $latest. Release notes: https://github.com/davidondrej/cloudroom/releases/tag/core-v$latest"
           gh workflow run cloudroom-build.yml --ref "$branch"

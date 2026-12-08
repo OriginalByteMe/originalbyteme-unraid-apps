@@ -9,6 +9,7 @@ name: synara-build
 on:
   push:
     paths: &paths
+      - common/**
       - synara/**
       - templates/synara.xml
       - ca_profile.xml
@@ -23,7 +24,9 @@ on:
         default: false
 
 permissions:
-  contents: read
+  actions: write
+  contents: write
+  pull-requests: write
 
 env:
   IMAGE: docker.io/originalbyteme/unraid-synara
@@ -36,13 +39,13 @@ jobs:
 
       - name: Lint
         run: |
-          shellcheck synara/entrypoint.sh synara/synara-pair
+          shellcheck synara/entrypoint.sh synara/synara-pair synara/onboard-connect common/onboard
           python3 -c 'import sys, xml.etree.ElementTree as E; [E.parse(f) for f in sys.argv[1:]]' templates/*.xml ca_profile.xml
 
       - name: Build
         run: |
           echo "VERSION=$(sed -n 's/^ARG SYNARA_VERSION=//p' synara/Dockerfile)" >> "$GITHUB_ENV"
-          docker build -t unraid-synara:test synara
+          docker build --build-context common=common -t unraid-synara:test synara
 
       - name: PUID and PGID move the synara account
         run: |
@@ -139,8 +142,34 @@ jobs:
           curl -fsS -b jar "$B/api/auth/clients" | jq -e 'length == 2'
           test "$(status "$B/api/auth/clients")" = 401
 
+      - name: The Console walks through the sign-ins on its first open only, then opens the shell
+        run: |
+          console() {
+            { printf 'n\n%.0s' $(seq 6); echo 'echo "shell as $(id -un)"; exit'; } |
+              script -qec 'docker exec -it synara bash' /dev/null
+          }
+          console | tee first.out
+          console | tee second.out
+          grep -q '\[ \] GitHub' first.out
+          grep -q 'synara-pair' first.out
+          test "$(grep -c GitHub second.out)" = 0
+          grep -q 'shell as synara' second.out
+
+      - name: Merge automated bump PR
+        if: github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'synara-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run list --repo "$GITHUB_REPOSITORY" --branch "${{ github.ref_name }}" --event pull_request \
+            --status action_required --json databaseId -q '.[].databaseId' |
+            while read -r run; do gh run delete "$run" --repo "$GITHUB_REPOSITORY" < /dev/null || true; done
+          gh pr merge "${{ github.ref_name }}" --repo "$GITHUB_REPOSITORY" --merge --delete-branch
+          gh workflow run synara-build.yml --ref main -f publish=true
+
       - name: Publish
-        if: inputs.publish || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: >-
+          github.repository_owner == 'OriginalByteMe'
+          && (inputs.publish || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
         env:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |

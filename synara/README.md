@@ -13,6 +13,9 @@ The image is rebuilt whenever Synara publishes a release.
 
 - Starts Synara's headless server as Unraid's usual 99:100 account;
   `synara-pair` in the Console prints the one-time link that signs a browser in.
+- Walks you through the sign-ins the first time you open the Console: GitHub
+  and the agents by one-time code, and the pairing link. Logins stay in the Data
+  folder.
 - Installs agent CLIs by name, for example `claude codex`, into the Data folder
   so they survive updates.
 - Clones a list of GitHub repositories into a Projects folder you choose.
@@ -43,16 +46,18 @@ The image is rebuilt whenever Synara publishes a release.
    Projects folder on the first start.
 4. **Pick your agents and shell**, for example `claude codex` under **Agents**,
    and `zsh` with **Oh My Zsh** set to `true`.
-5. **Apply and pair.** Open the container's **Console** and run `synara-pair`;
-   it prints a link such as `http://localhost:3773/pair#token=…`. Open it on the
+5. **Apply and pair.** Open the container's **Console**. The first time, it walks
+   you through the sign-ins and shows the pairing link; later, run `synara-pair`
+   for the current one. It prints a link such as `http://localhost:3773/pair#token=…`. Open it on the
    device you are pairing, with your server's address and the port you chose
    (`3774` by default) in place of `localhost:3773`. That browser is signed in.
    See [Pairing](#pairing) for what the link does and when it runs out.
 6. **Add your projects.** In Synara, add each repository from the Projects
    folder, which is `/projects` in the container.
-7. **Log in to each agent once.** In the Console run, for example, `claude` and
-   then `/login`, or `codex login --device-auth`. Logins are kept in the Data
-   folder, so updates don't log you out.
+7. **Log in to each agent once.** The Console's first-open walkthrough offers
+   each installed agent's login; or run, for example, `claude` and then
+   `/login`, or `codex login --device-auth`. Logins are kept in the Data folder,
+   so updates don't log you out. Run `onboard` to go through the sign-ins again.
 
 ## Pairing
 
@@ -104,7 +109,7 @@ HTTPS address: the browser won't send them back over plain HTTP.
 
 | Setting | Variable | What it does |
 |---|---|---|
-| Synara port | 3773 | Port the web app connects to. Mapped to 3774 by default so it doesn't clash with T3 Code |
+| Synara port | 3774 → 3773 | Host port 3774 maps to container port 3773, where Synara listens. 3774 by default so it doesn't clash with T3 Code on 3773; change only the host port |
 | Data | `/home/synara` | Threads, settings, paired browsers, worktrees, agent logins and shell settings |
 | Projects | `/projects` | Your repositories. Add projects from here in Synara; point it at any share |
 | Allow insecure remote | `SYNARA_ALLOW_INSECURE_REMOTE` | `true` serves plain HTTP beyond localhost. `false` needs Public URL |

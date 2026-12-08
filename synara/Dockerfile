@@ -75,7 +75,7 @@ RUN set -eux; \
 # `sh` still gives a root shell.
 RUN useradd --no-log-init -u 99 -g users -m -d /home/synara -s /bin/bash synara \
  && install -d -o synara -g users /projects \
- && echo '[ "$(id -u)" = 0 ] && echo "Synara: run synara-pair for a one-time pairing link to open in your browser." && export SHELL="$(getent passwd synara | cut -d: -f7)" && exec setpriv --reuid="$(id -u synara)" --regid="$(id -g synara)" --init-groups "$SHELL"' >> /etc/bash.bashrc
+ && echo '[ "$(id -u)" = 0 ] && export SHELL="$(getent passwd synara | cut -d: -f7)" && exec setpriv --reuid="$(id -u synara)" --regid="$(id -g synara)" --init-groups onboard --console' >> /etc/bash.bashrc
 
 # SYNARA_HOME is Synara's data directory, so the server and the CLI in the
 # Console read the same state.
@@ -84,10 +84,13 @@ ENV HOME=/home/synara \
     PATH=/home/synara/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     NPM_CONFIG_PREFIX=/home/synara/.local \
     PUID=99 \
-    PGID=100
+    PGID=100 \
+    ONBOARD_APP=synara
 
 WORKDIR /projects
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/entrypoint
 COPY --chmod=0755 synara-pair /usr/local/bin/synara-pair
+COPY --from=common --chmod=0755 onboard /usr/local/bin/onboard
+COPY --chmod=0755 onboard-connect /usr/local/lib/onboard/connect
 EXPOSE 3773
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint"]

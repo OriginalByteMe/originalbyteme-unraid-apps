@@ -78,16 +78,7 @@ if ! grep -q '^nameserver 127\.0\.0\.11' /etc/resolv.conf &&
   log "tailnet names resolve through the host's Tailscale"
 fi
 
-# GIT_REPOS: owner/name (GitHub) or full clone URLs, cloned once into /code, the
-# folder that sessions started in the Projects root see.
-for repo in ${GIT_REPOS:-}; do
-  case "$repo" in
-    *://* | git@*) url=$repo ;;
-    *) url="https://github.com/$repo.git" ;;
-  esac
-  dir="/code/$(basename "$repo" .git)"
-  [ -d "$dir/.git" ] || as_cr git clone --quiet "$url" "$dir" || log "WARNING: could not clone $repo"
-done
+as_cr onboard clone
 
 # AGENTS: agent CLIs, installed once into ~/.local so they persist and update
 # themselves. The names map the agents Cloudroom runs (claude, codex, opencode,
@@ -150,18 +141,15 @@ install -d -m 0711 -o "$PUID" -g "$PGID" /run/cloudroom
 # generated on the first start and kept in the Data folder.
 if [ -n "${CLOUDROOM_TOKEN:-}" ]; then
   token_at="the Token setting"
-  token_hint="the Token setting"
 else
   token_file=$state/token
   # shellcheck disable=SC2016 # $1 is expanded by the inner sh, as the runtime user
   [ -s "$token_file" ] || as_cr sh -c 'umask 077 && python3 -c "import secrets; print(secrets.token_hex(32))" > "$1"' sh "$token_file"
   CLOUDROOM_TOKEN=$(<"$token_file")
   token_at=".cloudroom/token in the Data folder"
-  token_hint="run cat ~/.cloudroom/token"
 fi
 [[ ${#CLOUDROOM_TOKEN} -ge 32 && $CLOUDROOM_TOKEN =~ ^[!-~]+$ ]] ||
   { log "ERROR: the token must be at least 32 visible ASCII characters; clear the Token setting to get a generated one"; exit 1; }
-printf 'Cloudroom core on port 9840. API token: %s. Connect the app with this server address: HTTPS through Tailscale, or http://IP:9840.\n' "$token_hint" > /etc/cloudroom/console-hint
 
 # Core starts agents with an empty environment plus the NAME=value lines of this
 # file, so GH_TOKEN reaches them (and gh and git's credential helper) only from here.

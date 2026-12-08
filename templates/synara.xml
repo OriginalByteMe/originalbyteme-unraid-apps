@@ -8,9 +8,9 @@
   <Shell>bash</Shell>
   <Privileged>false</Privileged>
   <Support>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/issues</Support>
-  <Project>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/tree/main/synara</Project>
+  <Project>https://github.com/Emanuele-web04/synara</Project>
   <ReadMe>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/synara/README.md</ReadMe>
-  <Overview>Unofficial Unraid image for Synara (trysynara.com, github.com/Emanuele-web04/synara), a workspace for coding agents such as Claude Code, Codex, Cursor and OpenCode. This container runs Synara's headless server, so the agents, projects, worktrees and terminals live on your server while you work from the web app in any browser. Run synara-pair in the container's console for a one-time pairing link, then open it with your server's address. On top of Synara, the image installs agent CLIs by name, clones your GitHub repositories into a Projects folder you choose, gives the terminals bash, zsh (with optional Oh My Zsh) or fish, works with Unraid's Use Tailscale switch, and is rebuilt for every Synara release. Optional: map the Docker or libvirt socket so agents can run their own containers and VMs.</Overview>
+  <Overview>Unofficial Unraid image for Synara (trysynara.com, github.com/Emanuele-web04/synara), a workspace for coding agents such as Claude Code, Codex, Cursor and OpenCode. This container runs Synara's headless server, so the agents, projects, worktrees and terminals live on your server while you work from the web app in any browser. The first time you open the container's console it walks you through the sign-ins (GitHub, agents) and shows the one-time pairing link; run synara-pair for a new one, then open it with your server's address. On top of Synara, the image installs agent CLIs by name, clones your GitHub repositories into a Projects folder you choose, gives the terminals bash, zsh (with optional Oh My Zsh) or fish, works with Unraid's Use Tailscale switch, and is rebuilt for every Synara release. Optional: map the Docker or libvirt socket so agents can run their own containers and VMs.</Overview>
   <Category>AI: Tools:Utilities</Category>
   <Requires>An account or API key for each agent you use. Plain HTTP on your LAN needs Allow insecure remote left on; behind HTTPS (for example Tailscale Serve) fill in Public URL instead.</Requires>
   <Changes>
@@ -25,7 +25,7 @@
   <PostArgs/>
   <TailscaleHostname>synara</TailscaleHostname>
   <TailscaleStateDir>/home/synara/.tailscale_state</TailscaleStateDir>
-  <Config Name="Synara port" Target="3773" Default="3774" Mode="tcp" Description="Port the web app connects to. 3774 by default, so it does not clash with T3 Code on 3773." Type="Port" Display="always" Required="true" Mask="false">3774</Config>
+  <Config Name="Synara port" Target="3773" Default="3774" Mode="tcp" Description="Port on your server that opens Synara. Host port 3774 maps to container port 3773, where Synara listens; 3774 by default so it does not clash with T3 Code on host port 3773. Change only the host port." Type="Port" Display="always" Required="true" Mask="false">3774</Config>
   <Config Name="Data" Target="/home/synara" Default="/mnt/user/appdata/synara" Mode="rw" Description="Synara's threads, settings, paired browsers, worktrees, agent logins and shell settings." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/synara</Config>
   <Config Name="Projects" Target="/projects" Default="/mnt/user/appdata/synara/projects" Mode="rw" Description="Your repositories, at /projects in the container. Add projects from here in Synara. Point it at any share." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/synara/projects</Config>
   <Config Name="Allow insecure remote" Target="SYNARA_ALLOW_INSECURE_REMOTE" Default="true|false" Mode="" Description="Synara refuses to serve plain HTTP beyond localhost unless this is true. Leave it true for http://SERVER:PORT on your LAN. Set false once Public URL is filled in." Type="Variable" Display="always" Required="false" Mask="false">true</Config>

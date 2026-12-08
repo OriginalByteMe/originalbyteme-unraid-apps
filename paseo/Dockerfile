@@ -68,14 +68,14 @@ RUN set -eux; \
 
 # The runtime account, already 99:100 (Unraid's nobody:users); the entrypoint
 # moves it when PUID/PGID differ. Interactive root bash (Unraid's Console
-# button) shows the entrypoint's sign-in hint, then becomes paseo in paseo's
-# shell, so agent logins land in paseo's home; `sh` still gives a root shell.
+# button) becomes paseo in paseo's shell after the first-open onboarding, so
+# agent logins land in paseo's home; `sh` still gives a root shell.
 RUN useradd --no-log-init -u 99 -g users -m -d /home/paseo -s /bin/bash paseo \
  && install -d -o paseo -g users /projects \
- && echo '[ "$(id -u)" = 0 ] && cat /etc/paseo-hint 2>/dev/null' >> /etc/bash.bashrc \
- && echo '[ "$(id -u)" = 0 ] && export SHELL="$(getent passwd paseo | cut -d: -f7)" && exec setpriv --reuid="$(id -u paseo)" --regid="$(id -g paseo)" --init-groups "$SHELL"' >> /etc/bash.bashrc
+ && echo '[ "$(id -u)" = 0 ] && export SHELL="$(getent passwd paseo | cut -d: -f7)" && exec setpriv --reuid="$(id -u paseo)" --regid="$(id -g paseo)" --init-groups onboard --console' >> /etc/bash.bashrc
 
-ENV HOME=/home/paseo \
+ENV ONBOARD_APP=paseo \
+    HOME=/home/paseo \
     PATH=/home/paseo/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     NPM_CONFIG_PREFIX=/home/paseo/.local \
     PASEO_HOME=/home/paseo/.paseo \
@@ -85,6 +85,8 @@ ENV HOME=/home/paseo \
     PGID=100
 
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/entrypoint
+COPY --from=common --chmod=0755 onboard /usr/local/bin/onboard
+COPY --chmod=0755 onboard-connect /usr/local/lib/onboard/connect
 EXPOSE 6767
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD curl -fsS "http://127.0.0.1:${PASEO_LISTEN##*:}/api/health" >/dev/null

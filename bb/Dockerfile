@@ -72,14 +72,17 @@ RUN set -eux; \
 # bb's home; `sh` still gives a root shell.
 RUN useradd --no-log-init -u 99 -g users -m -d /home/bb -s /bin/bash bb \
  && install -d -o bb -g users /projects \
- && echo '[ "$(id -u)" = 0 ] && echo "bb: WebUI at http://<server>:38886, for your LAN or tailnet only. If it asks for a sign-in code, run bb access pair here." && export SHELL="$(getent passwd bb | cut -d: -f7)" && exec setpriv --reuid="$(id -u bb)" --regid="$(id -g bb)" --init-groups "$SHELL"' >> /etc/bash.bashrc
+ && echo '[ "$(id -u)" = 0 ] && export SHELL="$(getent passwd bb | cut -d: -f7)" && exec setpriv --reuid="$(id -u bb)" --regid="$(id -g bb)" --init-groups onboard --console' >> /etc/bash.bashrc
 
 ENV HOME=/home/bb \
     PATH=/home/bb/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     NPM_CONFIG_PREFIX=/home/bb/.local \
+    ONBOARD_APP=bb \
     PUID=99 \
     PGID=100
 
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/entrypoint
+COPY --from=common --chmod=0755 onboard /usr/local/bin/onboard
+COPY --chmod=0755 onboard-connect /usr/local/lib/onboard/connect
 EXPOSE 38886
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint"]

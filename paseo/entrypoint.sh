@@ -86,21 +86,6 @@ if ! grep -q '^nameserver 127\.0\.0\.11' /etc/resolv.conf &&
   log "tailnet names resolve through the host's Tailscale"
 fi
 
-# GIT_REPOS: owner/name (GitHub) or full clone URLs, cloned once into /projects.
-repo_dirs=()
-for repo in ${GIT_REPOS:-}; do
-  case "$repo" in
-    *://* | git@*) url=$repo ;;
-    *) url="https://github.com/$repo.git" ;;
-  esac
-  dir="/projects/$(basename "$repo" .git)"
-  if [ -d "$dir/.git" ] || as_paseo git clone --quiet "$url" "$dir"; then
-    repo_dirs+=("$dir")
-  else
-    log "WARNING: could not clone $repo"
-  fi
-done
-
 # AGENTS: agent CLIs, installed once into ~/.local so they persist and update
 # themselves. The names map the agents Paseo supports that publish an official
 # npm package: its native providers, plus the ACP agents from its catalog; any
@@ -124,6 +109,14 @@ done
 # `docker run <image> <command>` runs that command as paseo instead of the daemon.
 [ $# -eq 0 ] || exec "${drop[@]}" "$@"
 
+# GIT_REPOS: owner/name (GitHub) or full clone URLs, cloned once into /projects.
+as_paseo onboard clone
+repo_dirs=()
+for repo in ${GIT_REPOS:-}; do
+  dir="/projects/$(basename "$repo" .git)"
+  [ ! -d "$dir/.git" ] || repo_dirs+=("$dir")
+done
+
 # PASEO_PASSWORD: what the web UI, the apps and the CLI sign in with. Left
 # empty, one is generated on the first start and kept in the Data folder, so
 # updates keep it. Only its location is logged.
@@ -139,8 +132,6 @@ else
   signin='sign in with the password from: cat ~/.paseo-password'
   log "PASEO_PASSWORD is empty, so the sign-in password is the one generated on first start, in .paseo-password in the Data folder"
 fi
-# Shown by /etc/bash.bashrc when the Console opens.
-echo "Paseo: open http://<server>:6767 and $signin. For the phone app over a relay, run: paseo daemon pair --relay" > /etc/paseo-hint
 
 # Add the cloned repos to Paseo's project list once the daemon answers. The CLI
 # finds the daemon through PASEO_HOME and its local credential, so it needs no

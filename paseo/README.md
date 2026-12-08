@@ -57,10 +57,12 @@ Paseo apps.
    (`http://<server>:6767`) and sign in. In the desktop or phone app, choose
    **Settings → Add host → Direct connection**, enter the server's address and
    port 6767, leave **Use SSL** off, and enter the password.
-7. **Log in to each agent once.** In the Console run, for example, `claude` and
-   then `/login`, or `codex login --device-auth`. Logins are kept in the Data
-   folder, so updates don't log you out. Restart the container after installing
-   an agent from the Console, so Paseo finds it.
+7. **Sign in from the Console.** The first time you open it, the Console walks
+   through GitHub (by device code), each installed agent, where the web UI
+   password is, and an optional relay pairing link for the phone app. Answer `n`
+   to skip a step; run `onboard` to go through it again. Logins are kept in the
+   Data folder, so updates don't log you out. Restart the container after
+   installing an agent from the Console, so Paseo finds it.
 
 ## Signing in
 
@@ -74,8 +76,8 @@ without it.
 - **A generated password.** With **Password** empty, the first start writes a
   random one to `.paseo-password` in the Data folder and keeps using it. Read it
   in the Console with `cat ~/.paseo-password`. The container log says where it
-  is, but never prints it. The Console also prints a reminder of where to find
-  it each time it opens.
+  is, but never prints it. The Console's first-open walkthrough also tells you
+  where to find it.
 
 The password protects access, not the traffic: over plain `http://` on your LAN
 it is sent unencrypted. Use Tailscale, a VPN, an HTTPS reverse proxy or a relay
@@ -91,7 +93,7 @@ default `.ts.net` covers Tailscale's HTTPS names.
 
 Paseo's relay lets a phone or browser reach the daemon with no VPN and no port
 forwarding. Traffic is end-to-end encrypted between the app and the daemon. It is
-off until you turn it on, from the Console:
+off until you turn it on, from the Console's walkthrough (or by hand):
 
 ```sh
 paseo daemon pair --relay
@@ -252,7 +254,7 @@ Agents, projects and worktrees stay in the Data folder.
 ## Building it yourself
 
 ```sh
-docker build -t unraid-paseo paseo
+docker build --build-context common=common -t unraid-paseo paseo
 ```
 
 Every push that touches Paseo runs `.github/workflows/paseo-build.yml`, which
@@ -261,11 +263,12 @@ PGID, can use a mapped Docker socket, installs agents by name (omp running on
 Bun) and drops settings left empty. It then starts the relay and a daemon
 pointed at it, and checks that the daemon generates a password, rejects
 requests without it and accepts the right one, serves the web UI, answers only
-the allowed host names, keeps its password and projects across a restart, shows
-the Console hint, registers with the relay and puts the relay's public address
+the allowed host names, keeps its password and projects across a restart,
+registers with the relay and puts the relay's public address
 in its pairing link, clones a repository into `/projects` and adds it to Paseo
-once across restarts, and gives the account zsh with Oh My Zsh. A password set in
-the environment is checked separately.
+once across restarts, gives the account zsh with Oh My Zsh, and walks through the
+Console's first-open sign-in once. A password set in the environment is checked
+separately.
 
 The Paseo version is pinned in the Dockerfile and installed from npm; the build
 then runs `npm audit signatures`, which checks every installed package against

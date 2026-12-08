@@ -76,16 +76,6 @@ if ! grep -q '^nameserver 127\.0\.0\.11' /etc/resolv.conf &&
   log "tailnet names resolve through the host's Tailscale"
 fi
 
-# GIT_REPOS: owner/name (GitHub) or full clone URLs, cloned once into /projects.
-for repo in ${GIT_REPOS:-}; do
-  case "$repo" in
-    *://* | git@*) url=$repo ;;
-    *) url="https://github.com/$repo.git" ;;
-  esac
-  dir="/projects/$(basename "$repo" .git)"
-  [ -d "$dir/.git" ] || as_synara git clone --quiet "$url" "$dir" || log "WARNING: could not clone $repo"
-done
-
 # AGENTS: agent CLIs, installed once into ~/.local so they persist and update
 # themselves. The names map Synara's providers that publish an official npm
 # package, plus omp; any other word is taken as an npm package name.
@@ -103,6 +93,8 @@ done
 
 # `docker run <image> <command>` runs that command as synara instead of the server.
 [ $# -eq 0 ] || exec "${drop[@]}" "$@"
+
+as_synara onboard clone
 
 # Synara refuses to listen beyond localhost without an auth token. The token
 # only switches sign-in on: browsers get in through the one-time pairing link

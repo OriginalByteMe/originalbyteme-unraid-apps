@@ -86,18 +86,11 @@ if ! grep -q '^nameserver 127\.0\.0\.11' /etc/resolv.conf &&
 fi
 
 # GIT_REPOS: owner/name (GitHub) or full clone URLs, cloned once into /projects.
+as_bb onboard clone
 repo_dirs=()
 for repo in ${GIT_REPOS:-}; do
-  case "$repo" in
-    *://* | git@*) url=$repo ;;
-    *) url="https://github.com/$repo.git" ;;
-  esac
   dir="/projects/$(basename "$repo" .git)"
-  if [ -d "$dir/.git" ] || as_bb git clone --quiet "$url" "$dir"; then
-    repo_dirs+=("$dir")
-  else
-    log "WARNING: could not clone $repo"
-  fi
+  [ ! -d "$dir/.git" ] || repo_dirs+=("$dir")
 done
 
 # AGENTS: agent CLIs, installed once into ~/.local so they persist and update

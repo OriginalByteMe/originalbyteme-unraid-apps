@@ -8,7 +8,7 @@
   <Shell>bash</Shell>
   <Privileged>false</Privileged>
   <Support>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/issues</Support>
-  <Project>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/tree/main/paseo-relay</Project>
+  <Project>https://github.com/getpaseo/paseo-relay</Project>
   <ReadMe>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/paseo-relay/README.md</ReadMe>
   <Overview>Unofficial Unraid image for the self-hosted Paseo relay (github.com/getpaseo/paseo-relay), built from source. Paseo (paseo.sh) apps on a phone or in a browser reach a Paseo daemon through a relay when they cannot connect to it directly. Traffic is end-to-end encrypted between the app and the daemon, so the relay only passes bytes along. Run this container, point the Paseo container at it with its Relay settings, and put it behind your reverse proxy or a port forward, instead of depending on the public relay at relay.paseo.sh. The relay keeps no data and needs no folders. This project is not affiliated with Paseo.</Overview>
   <Category>AI: Network:Other</Category>

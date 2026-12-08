@@ -44,7 +44,7 @@ it is built on has it. When one does:
   container's own loopback address, switches sign-in on and stops it again. If
   that fails, the container stops with an error instead of starting open.
 - Run `bb access pair` in the Console for a code, open the WebUI and enter it.
-  The Console prints a reminder when it opens.
+  The Console's first-open walkthrough, and `onboard`, offer to make one.
 - What you choose afterwards in **Settings → Devices** stays: the image does
   not switch it back on at every start. It leaves a marker in
   `~/.bb/unraid-require-sign-in` after the first time.
@@ -110,10 +110,14 @@ is noticed when its bump pull request is built.
    (`http://<server>:38886`). Open it by IP address, or fill in **App URL** if
    you use a name; see [Names and App URL](#names-and-app-url). bb walks you
    through its first-run setup.
-6. **Log in to each agent once.** In the Console run, for example, `claude` and
-   then `/login`, or `codex login --device-auth`. Logins are kept in the Data
-   folder, so updates don't log you out. bb picks up the credentials the agent
-   CLIs already have.
+6. **Sign in on first use of the Console.** The first time you open it, it walks
+   you through GitHub (a one-time code at `https://github.com/login/device`,
+   which also sets your git name and email and clones private repositories),
+   each installed agent CLI (`claude auth login`, `codex login --device-auth`),
+   and, on releases with sign-in, a pairing code for your first device. Logins
+   are kept in the Data folder, so updates don't log you out. Run `onboard` to
+   go through it again. Agents such as omp sign in from their own `/login`. bb
+   picks up the credentials the agent CLIs already have.
 
 ## Names and App URL
 
@@ -246,13 +250,13 @@ Threads, settings and worktrees stay in the Data folder.
 ## Building it yourself
 
 ```sh
-docker build -t unraid-bb bb
+docker build --build-context common=common -t unraid-bb bb
 ```
 
 Every push that touches bb runs `.github/workflows/bb-build.yml`, which builds
 the image and checks that it honours PUID and PGID, can use a mapped Docker
 socket, installs agents by name (omp running on Bun), opens the Console as the
-`bb` account with its reminder, starts the server with a repository to clone,
+`bb` account with its first-open sign-in walkthrough, starts the server with a repository to clone,
 adds that repository to bb as a project once across restarts, answers only the
 host names it should, and gives the account zsh with Oh My Zsh. It also checks
 the sign-in: on a release that has it, an unauthenticated request is refused and

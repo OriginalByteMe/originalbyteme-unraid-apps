@@ -98,20 +98,24 @@ RUN set -eux; \
 
 # The runtime account, already 99:100 (Unraid's nobody:users); the entrypoint
 # moves it when PUID/PGID differ. Cloudroom keeps its cloud folders in /code, so
-# the Projects folder is mounted there. Interactive root bash (Unraid's Console
-# button) prints where this container's token is and becomes cloudroom in its
-# shell, so agent logins land in cloudroom's home; `sh` still gives a root shell.
+# the Projects folder is mounted there, and /projects points at it for the
+# shared `onboard clone`. Interactive root bash (Unraid's Console button) becomes
+# cloudroom in its shell and walks through the sign-ins on first use, so agent
+# logins land in cloudroom's home; `sh` still gives a root shell.
 RUN useradd --no-log-init -u 99 -g users -m -d /home/cloudroom -s /bin/bash cloudroom \
  && install -d -m 0700 -o cloudroom -g users /code \
- && echo '[ "$(id -u)" = 0 ] && cat /etc/cloudroom/console-hint 2>/dev/null' >> /etc/bash.bashrc \
- && echo '[ "$(id -u)" = 0 ] && export SHELL="$(getent passwd cloudroom | cut -d: -f7)" && exec setpriv --reuid="$(id -u cloudroom)" --regid="$(id -g cloudroom)" --init-groups "$SHELL"' >> /etc/bash.bashrc
+ && ln -s /code /projects \
+ && echo '[ "$(id -u)" = 0 ] && export SHELL="$(getent passwd cloudroom | cut -d: -f7)" && exec setpriv --reuid="$(id -u cloudroom)" --regid="$(id -g cloudroom)" --init-groups onboard --console' >> /etc/bash.bashrc
 
 ENV HOME=/home/cloudroom \
     PATH=/home/cloudroom/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     NPM_CONFIG_PREFIX=/home/cloudroom/.local \
     PUID=99 \
-    PGID=100
+    PGID=100 \
+    ONBOARD_APP=cloudroom
 
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/entrypoint
+COPY --from=common --chmod=0755 onboard /usr/local/bin/onboard
+COPY --chmod=0755 onboard-connect /usr/local/lib/onboard/connect
 EXPOSE 9840
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint"]

@@ -8,7 +8,7 @@
   <Shell>bash</Shell>
   <Privileged>false</Privileged>
   <Support>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/issues</Support>
-  <Project>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/tree/main/bb</Project>
+  <Project>https://github.com/get-bb/bb</Project>
   <ReadMe>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/bb/README.md</ReadMe>
   <Overview>WARNING: bb's stable releases have no sign-in. Anyone who can reach this container's port can use bb, and bb runs commands on your server. Reach it only over your LAN or Tailscale; never forward the port from your router and never turn on Tailscale Funnel for it. Unofficial Unraid image for bb (getbb.app, github.com/get-bb/bb), the agentic IDE, also called the Agent Development Environment. This container runs bb-app, bb's server, host daemon and web app together, so the agents, projects, worktrees and terminals live on your server while you open bb in a browser, the desktop app or the phone app. On top of bb, the image installs agent CLIs by name, clones your GitHub repositories into a Projects folder you choose and adds them to bb, gives the terminals bash, zsh (with optional Oh My Zsh) or fish, works with Unraid's Use Tailscale switch, and can hand the agents the Docker or libvirt socket. bb releases that have Require sign-in get it turned on at the first start; run bb access pair in the container's console for a one-time code to enter in the WebUI. This project is not affiliated with bb or its maker.</Overview>
   <Category>AI: Tools:Utilities</Category>
@@ -16,6 +16,7 @@
   <Changes>
 ### 2026-12-08
 - First release, with bb 0.51.0, which has no sign-in. See the warning in the Overview.
+- The Console signs you in on first use: GitHub by device code, the agents and, on releases with sign-in, a pairing code for your first device. Run `onboard` to go through it again.
   </Changes>
   <WebUI>http://[IP]:[PORT:38886]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/templates/bb.xml</TemplateURL>
@@ -31,7 +32,7 @@
   <Config Name="App URL" Target="BB_APP_URL" Default="" Mode="" Description="Optional. The address you open bb at when it is a name rather than an IP address, for example http://tower:38886 or https://bb.your-tailnet.ts.net. bb refuses requests for any other name. One address only." Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="GitHub token" Target="GH_TOKEN" Default="" Mode="" Description="Optional. A GitHub token git and gh use for cloning, pushing and pull requests." Type="Variable" Display="always" Required="false" Mask="true"/>
   <Config Name="Repositories" Target="GIT_REPOS" Default="" Mode="" Description="Optional. Space-separated owner/name (GitHub) or clone URLs. Each is cloned once into /projects and added to bb as a project." Type="Variable" Display="always" Required="false" Mask="false"/>
-  <Config Name="Agents" Target="AGENTS" Default="claude codex" Mode="" Description="Space-separated agent CLIs installed once into the Data folder: claude, codex, gemini, omp, opencode, pi, or any npm package name. Log in to each agent once from the container console." Type="Variable" Display="always" Required="false" Mask="false">claude codex</Config>
+  <Config Name="Agents" Target="AGENTS" Default="claude codex" Mode="" Description="Space-separated agent CLIs installed once into the Data folder: claude, codex, gemini, omp, opencode, pi, or any npm package name. The container console signs you in to each one the first time you open it." Type="Variable" Display="always" Required="false" Mask="false">claude codex</Config>
   <Config Name="Shell" Target="SHELL" Default="bash|zsh|fish" Mode="" Description="Shell for bb's terminals and the console. tmux is installed as well." Type="Variable" Display="always" Required="true" Mask="false">bash</Config>
   <Config Name="Oh My Zsh" Target="OH_MY_ZSH" Default="false|true" Mode="" Description="Install Oh My Zsh into the Data folder on the next start. Used when Shell is zsh." Type="Variable" Display="always" Required="false" Mask="false">false</Config>
   <Config Name="Git user name" Target="GIT_USER_NAME" Default="" Mode="" Description="Optional. Name on the agents' commits." Type="Variable" Display="advanced" Required="false" Mask="false"/>

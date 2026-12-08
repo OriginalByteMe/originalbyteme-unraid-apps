@@ -17,7 +17,8 @@ rebuilt whenever Cloudroom publishes a core release.
 - Runs core as Unraid's usual 99:100 account, with core's container mode, which
   needs no systemd, cgroups or capabilities.
 - Generates the API token on the first start and keeps it in the Data folder, or
-  uses one you set. The Console says where to find it.
+  uses one you set. The Console walks you through the GitHub and agent sign-ins
+  on first use and says where to find the token.
 - Installs agent CLIs by name, for example `claude codex`, into the Data folder
   so they survive updates, and sets them up so core offers them.
 - Clones a list of GitHub repositories into the Projects folder.
@@ -50,8 +51,11 @@ rebuilt whenever Cloudroom publishes a core release.
    `codex` there and fill in **Codex model**, since core has no default model
    for it. Optionally list repositories under **Repositories**, and fill in
    **GitHub token** if any are private.
-4. **Apply.** Open the container's **Console**; it prints how to read the token.
-   Run `cat ~/.cloudroom/token` for the generated one.
+4. **Apply.** Open the container's **Console**. The first time, it walks you
+   through the sign-ins: GitHub with a one-time code (which also sets your git
+   name and email and clones private repositories), then each installed agent
+   CLI. It ends by saying where the token is; run `cat ~/.cloudroom/token` for
+   the generated one. Run `onboard` to go through it again.
 5. **Connect the app.** In the
    [Cloudroom app](https://github.com/davidondrej/cloudroom/releases/latest),
    open **Settings → Cloudroom account → Connect your own Core** (first-run
@@ -59,8 +63,9 @@ rebuilt whenever Cloudroom publishes a core release.
    address and the token. No Cloudroom account is needed. Threads you start
    there run in this container. See [Connecting](#connecting) for the address.
 6. **Sign in to each agent once.** From the app, for example **Connect Claude**,
-   or in the Console run `claude auth login`, or `codex login --device-auth`.
-   Logins are kept in the Data folder, so updates don't log you out.
+   or in the Console, which offers each installed agent's login the first time
+   (`claude auth login`, `codex login --device-auth`). Logins are kept in the
+   Data folder, so updates don't log you out.
 
 ## Connecting
 

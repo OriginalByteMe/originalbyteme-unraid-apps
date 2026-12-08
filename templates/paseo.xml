@@ -8,7 +8,7 @@
   <Shell>bash</Shell>
   <Privileged>false</Privileged>
   <Support>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/issues</Support>
-  <Project>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/tree/main/paseo</Project>
+  <Project>https://github.com/getpaseo/paseo</Project>
   <ReadMe>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/paseo/README.md</ReadMe>
   <Overview>Unofficial Unraid image for Paseo (paseo.sh, github.com/getpaseo/paseo), the open-source app for running coding agents such as Claude Code, Codex, Copilot, OpenCode and Pi in parallel on your own machines. This container runs the Paseo daemon with its bundled web UI, so the agents, projects, worktrees and terminals live on your server while the Paseo web, desktop and phone apps connect to it. Open the WebUI and sign in with the password you set, or with the one generated on the first start, which the container's console shows how to read. On top of Paseo, the image installs agent CLIs by name, clones your GitHub repositories into a Projects folder you choose and adds them to Paseo, gives the terminals bash, zsh (with optional Oh My Zsh) or fish, works with Unraid's Use Tailscale switch, and can hand the agents the Docker or libvirt socket. It can also connect to a self-hosted Paseo relay (the Paseo Relay template) instead of the public one, so phones reach the server without opening its port. This project is not affiliated with Paseo.</Overview>
   <Category>AI: Tools:Utilities</Category>
@@ -16,6 +16,7 @@
   <Changes>
 ### 2026-12-08
 - First release, with Paseo 0.20.1.
+- The Console signs you in on first use: GitHub by device code, the agents, and where to find the web UI password, with an optional relay pairing link for the phone app. Run `onboard` to go through it again.
   </Changes>
   <WebUI>http://[IP]:[PORT:6767]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/templates/paseo.xml</TemplateURL>

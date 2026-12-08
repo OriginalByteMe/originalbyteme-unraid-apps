@@ -1,0 +1,13 @@
+#!/bin/bash
+set -uo pipefail
+
+line() { printf '%21s%s\n' '' "$1"; }
+
+if out=$(synara-pair 2>/dev/null); then
+  printf '   [>] %-13s %s\n' Pairing "$(head -n 1 <<<"$out")"
+  tail -n +2 <<<"$out" | while IFS= read -r text; do line "$text"; done
+else
+  printf '       %-13s %s\n' Pairing 'run synara-pair for a one-time link to open in your browser'
+  line 'The link works once and expires 5 minutes after the server starts;'
+  line 'restart the container for a new one.'
+fi

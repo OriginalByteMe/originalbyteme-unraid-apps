@@ -10,6 +10,7 @@ name: paseo-build
 on:
   push:
     paths: &paths
+      - common/**
       - paseo/**
       - paseo-relay/**
       - templates/paseo.xml
@@ -26,7 +27,9 @@ on:
         default: false
 
 permissions:
-  contents: read
+  actions: write
+  contents: write
+  pull-requests: write
 
 env:
   IMAGE: docker.io/originalbyteme/unraid-paseo
@@ -40,7 +43,7 @@ jobs:
 
       - name: Lint
         run: |
-          shellcheck paseo/entrypoint.sh paseo-relay/entrypoint.sh
+          shellcheck paseo/entrypoint.sh paseo/onboard-connect paseo-relay/entrypoint.sh common/onboard
           python3 -c 'import sys, xml.etree.ElementTree as E; [E.parse(f) for f in sys.argv[1:]]' templates/*.xml ca_profile.xml
 
       - name: Build
@@ -48,7 +51,7 @@ jobs:
           ref=$(sed -n 's/^ARG PASEO_RELAY_REF=//p' paseo-relay/Dockerfile)
           echo "VERSION=$(sed -n 's/^ARG PASEO_VERSION=//p' paseo/Dockerfile)" >> "$GITHUB_ENV"
           echo "RELAY_VERSION=${ref:0:12}" >> "$GITHUB_ENV"
-          docker build -t unraid-paseo:test paseo
+          docker build --build-context common=common -t unraid-paseo:test paseo
           docker build -t unraid-paseo-relay:test paseo-relay
 
       - name: PUID and PGID move the paseo account
@@ -120,7 +123,6 @@ jobs:
           test "${#password}" -ge 20
           test "$(grep -cF -e "$password" paseo.log)" = 0
           test "$(grep -c '\[unraid-paseo\] WARNING' paseo.log)" = 0
-          grep -q 'cat ~/.paseo-password' <<<"$(docker exec paseo cat /etc/paseo-hint)"
           test "$(curl -s -o /dev/null -w '%{http_code}' $base/api/status)" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer not-the-password' $base/api/status)" = 401
           curl -fsS -H "Authorization: Bearer $password" $base/api/status | jq -e '.status == "server_info" and .passwordConfigured == true'
@@ -135,9 +137,16 @@ jobs:
           test "$(docker exec paseo stat -c %u /projects/Hello-World)" = 99
           test "$(docker exec paseo getent passwd paseo | cut -d: -f7)" = /usr/bin/zsh
           docker exec paseo test -f /home/paseo/.oh-my-zsh/oh-my-zsh.sh
-          out=$(printf 'id -un\nexit\n' | timeout 60 docker exec -i paseo bash -i 2>&1 || true)
-          grep -q 'cat ~/.paseo-password' <<<"$out"
-          grep -qx 'paseo' <<<"$out"
+          console() {
+            { printf 'n\n%.0s' $(seq 6); echo 'echo "shell as $(id -un)"; exit'; } |
+              timeout 60 script -qec 'docker exec -it paseo bash' /dev/null
+          }
+          console | tee first.out
+          console | tee second.out
+          grep -q '\[ \] GitHub' first.out
+          grep -q 'cat ~/.paseo-password' first.out
+          test "$(grep -c GitHub second.out)" = 0
+          grep -q 'shell as paseo' second.out
           docker restart paseo
           ready
           sleep 5
@@ -156,11 +165,33 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:6768/api/status)" = 401
           curl -fsS -H 'Authorization: Bearer from-env' http://127.0.0.1:6768/api/status | jq -e '.passwordManagedByEnv == true'
           docker exec paseo-env test ! -e /home/paseo/.paseo-password
-          out=$(printf 'exit\n' | timeout 60 docker exec -i paseo-env bash -i 2>&1 || true)
-          grep -q 'PASEO_PASSWORD you set' <<<"$out"
+          { printf 'n\n%.0s' $(seq 6); echo 'exit'; } |
+            timeout 60 script -qec 'docker exec -it paseo-env bash' /dev/null | tee console.out
+          grep -q 'PASEO_PASSWORD you set' console.out
+
+      - name: Merge automated bump PR
+        if: github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'paseo-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "Smoke tests passed. Merging ${{ github.ref_name }} into main..."
+          # GitHub holds the bump pull request's own pull_request run for approval
+          # and marks it failed once the pull request merges or closes. Nobody
+          # approves it, since the dispatched run is the test, so delete it.
+          gh run list --repo "$GITHUB_REPOSITORY" --branch "${{ github.ref_name }}" --event pull_request \
+            --status action_required --json databaseId -q '.[].databaseId' |
+            while read -r run; do gh run delete "$run" --repo "$GITHUB_REPOSITORY" < /dev/null || true; done
+          # --repo merges and deletes the branch on GitHub only; without it gh also
+          # switches the checkout to main, which the shallow checkout does not have.
+          gh pr merge "${{ github.ref_name }}" --repo "$GITHUB_REPOSITORY" --merge --delete-branch
+          echo "Triggering publish on main..."
+          gh workflow run paseo-build.yml --ref main -f publish=true
 
       - name: Publish
-        if: inputs.publish || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        # Forks have no registry credentials, so only the upstream repository publishes.
+        if: >-
+          github.repository_owner == 'OriginalByteMe'
+          && (inputs.publish || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
         env:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
