@@ -137,15 +137,17 @@ fi
 # finds the daemon through PASEO_HOME and its local credential, so it needs no
 # password. A repo that is already a project is left alone.
 register_repos() {
-  local dir known err
+  local dir known err="the daemon did not answer"
   for dir in "${repo_dirs[@]}"; do
     for _ in $(seq 90); do
-      if known=$(as_paseo paseo project ls --json 2>/dev/null) && grep -qF "\"$dir\"" <<<"$known"; then
-        continue 2
-      fi
-      if err=$(as_paseo paseo project create "$dir" --json 2>&1 >/dev/null); then
-        log "added $dir to Paseo"
-        continue 2
+      if known=$(as_paseo paseo project ls --json 2>/dev/null); then
+        if grep -qF "\"$dir\"" <<<"$known"; then
+          continue 2
+        fi
+        if err=$(as_paseo paseo project create "$dir" --json 2>&1 >/dev/null); then
+          log "added $dir to Paseo"
+          continue 2
+        fi
       fi
       sleep 2
     done

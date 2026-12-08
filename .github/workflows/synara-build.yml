@@ -134,6 +134,13 @@ jobs:
           pair
           bootstrap jar2 | jq -e .authenticated
 
+          docker kill synara
+          docker run --rm -v synara-data:/home/synara unraid-synara:test \
+            sed -i 's/"pid":[0-9]*/"pid":1/' /home/synara/.synara/userdata/state.sqlite.lifecycle-lock/owner.json
+          docker start synara
+          ready
+          curl -fsS -b jar "$B/api/auth/clients" | jq -e 'length == 2'
+
           docker rm -f synara
           start
           ready

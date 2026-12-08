@@ -116,5 +116,10 @@ export SYNARA_AUTH_TOKEN
 [ -n "${SYNARA_PUBLIC_URL:-}" ] || unset SYNARA_PUBLIC_URL
 [ -n "${SYNARA_ALLOW_INSECURE_REMOTE:-}" ] || unset SYNARA_ALLOW_INSECURE_REMOTE
 
+clear_stale_database_lock_from_previous_container_pids() {
+  as_synara rm -rf "$SYNARA_HOME"/userdata/state.sqlite.lifecycle-lock*
+}
+clear_stale_database_lock_from_previous_container_pids
+
 log "starting Synara on port 3773; run synara-pair in the Console for a pairing link"
 exec "${drop[@]}" synara --no-browser --host 0.0.0.0 --port 3773 --home-dir "$SYNARA_HOME"
