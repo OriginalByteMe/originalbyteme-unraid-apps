@@ -3,7 +3,7 @@
 FROM ubuntu:24.04
 
 # Pinned; .github/workflows/paseo-bump.yml opens a pull request for each release.
-ARG PASEO_VERSION=0.20.2
+ARG PASEO_VERSION=0.20.3
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Docker CLI, GitHub CLI and Tailscale come from their vendors' apt repos.
