@@ -3,7 +3,7 @@
 FROM ubuntu:24.04
 
 # Pinned; .github/workflows/bb-bump.yml opens a pull request for each release.
-ARG BB_VERSION=0.51.0
+ARG BB_VERSION=0.52.0
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Docker CLI, GitHub CLI and Tailscale come from their vendors' apt repos.
