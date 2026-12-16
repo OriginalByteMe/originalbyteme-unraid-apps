@@ -5,8 +5,8 @@ FROM ubuntu:24.04
 # Pinned; .github/workflows/synara-bump.yml opens a pull request for each release.
 # Synara publishes no checksum file, so the pin carries the SHA-256 GitHub
 # recorded for the release's server tarball, and the bump sets both together.
-ARG SYNARA_VERSION=2.3.0
-ARG SYNARA_SHA256=6fb8135019ac717005d8a5fc8350fec9549b744a9595ba3a886e42fc73485998
+ARG SYNARA_VERSION=2.4.0
+ARG SYNARA_SHA256=eb36a525aa6fb4542269d1880fb3e92aa371e980e7aebba3d32e913e0da5bce6
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Docker CLI, GitHub CLI and Tailscale come from their vendors' apt repos.
