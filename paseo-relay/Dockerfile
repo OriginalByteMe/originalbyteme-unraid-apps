@@ -6,7 +6,7 @@ FROM hexpm/elixir:1.20.2-erlang-29.0.2-ubuntu-noble-20260509.1 AS build
 # relay's main branch moves, since it publishes no releases or tags to follow.
 # A full commit id: git checks out exactly that, and mix.lock pins every
 # dependency by checksum.
-ARG PASEO_RELAY_REF=74de39d0498525436fababc49868ddebac6f8d2e
+ARG PASEO_RELAY_REF=b009342038f631607b325811dcbf3d2f788b8580
 ENV MIX_ENV=prod
 RUN set -eux; \
     test "${#PASEO_RELAY_REF}" = 40; \
