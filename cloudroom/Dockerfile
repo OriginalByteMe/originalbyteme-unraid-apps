@@ -6,8 +6,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 # Pinned; .github/workflows/cloudroom-bump.yml opens a pull request for each core
 # release. The commit is the one core-v${CLOUDROOM_VERSION} points to, so a moved
 # tag cannot change what gets built.
-ARG CLOUDROOM_VERSION=0.1.173
-ARG CLOUDROOM_COMMIT=da9c075a8d371a141ce65e72569765d1e296d7d4
+ARG CLOUDROOM_VERSION=0.1.175
+ARG CLOUDROOM_COMMIT=48e3e0ea24fc1d532f95be5be2ea580d8bf45c12
 
 RUN set -eux; \
     apt-get update; \
@@ -35,8 +35,10 @@ RUN set -eux; \
 
 # The build Cloudroom documents (`cargo build --locked --release` in core/). The
 # binary reports its version and commit, which must be the pinned ones.
+# lean: core 0.1.174 and later embed a macOS guide the public source lacks; drop the stub once it ships.
 WORKDIR /src/core
 RUN set -eux; \
+    [ -e src/gpu/MACOS_SKILL.md ] || echo "The macOS guide is missing from Cloudroom core's public source." > src/gpu/MACOS_SKILL.md; \
     cargo build --locked --release; \
     test "$(target/release/cloudroom --version)" = "cloudroom ${CLOUDROOM_VERSION} ($(printf %.12s "$CLOUDROOM_COMMIT"))"
 
