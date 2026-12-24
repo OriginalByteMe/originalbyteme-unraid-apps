@@ -87,6 +87,28 @@ jobs:
             kept=$(cat ~/vault/a.md /tmp/dav/a.md ~/vault/.vault-sync-backup/*/a.md /tmp/dav/.vault-sync-backup/*/a.md 2>/dev/null || true)
             grep -q "in the vault" <<<"$kept" && grep -q "on the server" <<<"$kept"'
 
+      - name: memory-guard freezes an agent's memory hog, tells its thread, and kills only as a last resort
+        run: |
+          docker run -d --name guard --memory=3g -e MEMORY_GUARD_FROZEN_LIMIT=15 unraid-t3code:test
+          trap 'docker logs guard 2>&1 | grep "memory guard"; docker rm -f guard >/dev/null' EXIT
+          for _ in $(seq 60); do docker logs guard 2>&1 | grep -q 'server is ready' && break; sleep 2; done
+          as_agent() { docker exec -u t3code -e T3CODE_THREAD_ID="${thread:-}" guard "$@"; }
+          hold() { as_agent python3 -c 'import sys, time; x = b"x" * (int(sys.argv[1]) << 20); time.sleep(int(sys.argv[2]))' "$@"; }
+          exits() { local want=$1 rc=0; shift; "$@" || rc=$?; test "$rc" = "$want"; }
+          as_agent t3 project add /projects
+          thread=$(as_agent t3 thread start /projects hello --provider claudeAgent --model claude-haiku-5-5 --json | jq -r .threadId)
+          thread='' hold 700 12 &
+          sleep 3
+          exits 0 hold 1450 6
+          docker logs guard 2>&1 | grep -q 'memory guard: .*resuming'
+          exits 137 hold 2200 60
+          docker logs guard 2>&1 | grep -q 'memory guard: killing .*frozen for 15 s'
+          as_agent t3 thread show "$thread" | grep -q 'memory guard, not from the user'
+          thread='' exits 137 hold 2600 60
+          docker logs guard 2>&1 | grep -q 'memory guard: .*in use, killing'
+          docker exec guard curl -fsS -o /dev/null http://127.0.0.1:3773/
+          test "$(docker inspect -f '{{.State.Running}}' guard)" = true
+
       # The Chrome build this T3 Code release downloads, run the way T3 runs it
       # in the container (no sandbox), against the image's libraries and fonts.
       - name: T3's browser starts and renders text

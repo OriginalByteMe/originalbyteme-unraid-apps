@@ -14,6 +14,9 @@
   <Category>AI: Tools:Utilities</Category>
   <Requires>A T3 Code client to pair with (web app, desktop app or phone app) on a version close to this image's, and an account or API key for each agent you use.</Requires>
   <Changes>
+### 2026-12-24
+- With a memory cap set, the container freezes an agent's command that uses too much memory and tells the agent, instead of locking up. It kills only as a last resort. Existing installs: add `--restart=unless-stopped` to Extra Parameters so it can restart if T3 Code itself has to be stopped.
+
 ### 2026-11-24
 - The Console signs you in on first use: GitHub by device code, the agents and a pairing token for your first device. Run `onboard` to go through it again.
 
@@ -31,7 +34,7 @@
   <TemplateURL>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/templates/t3code.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/t3code/icon.png</Icon>
   <ExtraSearchTerms>t3 t3code t3.codes theo agents claude claude-code codex cursor opencode pi gemini omp acp worktrees ai coding headless remote tailscale</ExtraSearchTerms>
-  <ExtraParams>--shm-size=1g</ExtraParams>
+  <ExtraParams>--shm-size=1g --restart=unless-stopped</ExtraParams>
   <PostArgs/>
   <TailscaleHostname>t3code</TailscaleHostname>
   <TailscaleStateDir>/home/t3code/.tailscale_state</TailscaleStateDir>
