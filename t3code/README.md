@@ -109,8 +109,8 @@ T3 Connect account.
   `--shm-size=1g`, so one runaway build can't starve the rest of the server.
   Keep `--shm-size=1g`: T3's browser crashes on larger pages with Docker's
   default 64 MB of shared memory.
-  With a cap set, a memory guard keeps the container from locking up at it. At
-  80% it freezes the biggest command an agent started and messages that agent's
+  With a cap set, on a host with cgroup v2, a memory guard keeps the container
+  from locking up at it. At 80% it freezes the biggest command an agent started and messages that agent's
   thread, so the agent can wait, stop something else, or restart it smaller. The
   command resumes below 65%. At 90%, or after 10 minutes frozen, the biggest
   process is killed. T3 Code itself is only killed when it holds more than half

@@ -1,7 +1,7 @@
 #!/usr/local/bin/node
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const FREEZE = 0.8;
 const KILL = 0.9;
@@ -15,9 +15,10 @@ const server = Number(process.argv[2]);
 const log = (text) => console.log(`[unraid-t3code] memory guard: ${text}`);
 const mb = (bytes) => `${Math.round(bytes / 2 ** 20)} MB`;
 
-const cap = Number(readFileSync("/sys/fs/cgroup/memory.max", "utf8"));
+const capFile = "/sys/fs/cgroup/memory.max";
+const cap = existsSync(capFile) ? Number(readFileSync(capFile, "utf8")) : Number.NaN;
 if (Number.isNaN(cap)) {
-  log("off, the container has no memory cap");
+  log("off, it needs a memory cap and cgroup v2");
   process.exit(0);
 }
 
