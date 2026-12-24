@@ -91,6 +91,19 @@ jobs:
           done
           grep -o 'shell=[^ ]*zsh omz=/home/orca/.oh-my-zsh' term.json || { cat term.json; exit 1; }
 
+      - name: Server starts again after its container was killed
+        run: |
+          docker kill orca
+          docker start orca
+          since=$(docker inspect -f '{{.State.StartedAt}}' orca)
+          for _ in $(seq 60); do
+            docker logs --since "$since" orca > restart.log 2>&1
+            grep -q 'Orca server ready' restart.log && exit
+            sleep 2
+          done
+          grep -v -e 'pairing=' -e 'code=' restart.log || true
+          exit 1
+
       - name: Electron serve seals its secrets in a keyring that survives a restart and a new container
         run: |
           start() {
