@@ -22,7 +22,7 @@
   </Changes>
   <WebUI>https://openbot.run/app</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/templates/openbot.xml</TemplateURL>
-  <Icon>https://openbot.run/icon-512x512.png</Icon>
+  <Icon>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/openbot/icon.png</Icon>
   <ExtraSearchTerms>openbot nightly labs agents team claude claude-code codex gemini grok cursor opencode pi hermes ollama local models ai headless remote tailscale</ExtraSearchTerms>
   <ExtraParams>--shm-size=1g --stop-timeout=60 --restart=unless-stopped --security-opt seccomp=unconfined --security-opt no-new-privileges:true</ExtraParams>
   <PostArgs/>
