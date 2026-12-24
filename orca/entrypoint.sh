@@ -139,6 +139,8 @@ as_orca dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --fork --nop
 printf '%s' "${KEYRING_PASSWORD:-orca-keyring}" | as_orca gnome-keyring-daemon --unlock --components=secrets >/dev/null
 unset KEYRING_PASSWORD
 
+# lean: assumes one container per Data folder; two sharing one would lose Orca's lock between them.
+rm -f "$HOME/.config/orca/orcad.lock"
 log "starting orca serve; clients dial $addr:6768"
 # shellcheck disable=SC2086 # ORCA_EXTRA_ARGS is a list of flags
 exec "${drop[@]}" \
