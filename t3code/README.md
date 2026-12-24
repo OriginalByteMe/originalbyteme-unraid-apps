@@ -109,6 +109,13 @@ T3 Connect account.
   `--shm-size=1g`, so one runaway build can't starve the rest of the server.
   Keep `--shm-size=1g`: T3's browser crashes on larger pages with Docker's
   default 64 MB of shared memory.
+  With a cap set, on a host with cgroup v2, a memory guard keeps the container
+  from locking up at it. At 80% it freezes the biggest command an agent started and messages that agent's
+  thread, so the agent can wait, stop something else, or restart it smaller. The
+  command resumes below 65%. At 90%, or after 10 minutes frozen, the biggest
+  process is killed. T3 Code itself is only killed when it holds more than half
+  the cap; `--restart=unless-stopped` then brings it back. Every step is in the
+  container log as a `memory guard:` line.
 - **Turn off key expiry** for the `t3code` machine in the Tailscale admin
   console, or it drops off your tailnet after 180 days.
 
@@ -265,8 +272,8 @@ Every push that touches T3 Code runs `.github/workflows/t3code-build.yml`,
 which builds the image and checks that it honours PUID and PGID, can use a
 mapped Docker socket, installs agents by name (omp running on Bun), runs a
 headless Chrome with the shipped libraries and fonts, serves the web UI, clones
-a repository into `/projects` and adds it to T3 Code once across restarts, and
-gives the account zsh with Oh My Zsh.
+a repository into `/projects` and adds it to T3 Code once across restarts, gives
+the account zsh with Oh My Zsh, and freezes a memory hog and tells its thread.
 
 The T3 Code version is pinned in the Dockerfile. Every 6 hours
 `.github/workflows/t3code-bump.yml` checks T3 Code's stable releases and, when

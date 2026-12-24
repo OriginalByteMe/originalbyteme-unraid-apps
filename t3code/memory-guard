@@ -1,0 +1,161 @@
+#!/usr/local/bin/node
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+
+const FREEZE = 0.8;
+const KILL = 0.9;
+const RESUME = 0.65;
+const SMALLEST_TO_FREEZE = 0.1;
+const FROZEN_LIMIT_S = Number(process.env.MEMORY_GUARD_FROZEN_LIMIT ?? 600);
+const T3 = "/opt/t3code/t3";
+const SERVER = "127.0.0.1:3773";
+
+const server = Number(process.argv[2]);
+const log = (text) => console.log(`[unraid-t3code] memory guard: ${text}`);
+const mb = (bytes) => `${Math.round(bytes / 2 ** 20)} MB`;
+
+const capFile = "/sys/fs/cgroup/memory.max";
+const cap = existsSync(capFile) ? Number(readFileSync(capFile, "utf8")) : Number.NaN;
+if (Number.isNaN(cap)) {
+  log("off, it needs a memory cap and cgroup v2");
+  process.exit(0);
+}
+
+const usedBytes = () => {
+  const stat = readFileSync("/sys/fs/cgroup/memory.stat", "utf8");
+  return ["anon", "shmem"].reduce((sum, key) => sum + Number(stat.match(new RegExp(`^${key} (\\d+)$`, "m"))[1]), 0);
+};
+
+const processes = () =>
+  execFileSync("ps", ["-eo", "pid=,ppid=,rss=,stat=,args=", "--sort=-rss"], { encoding: "utf8" })
+    .trim()
+    .split("\n")
+    .map((line) => {
+      const [pid, ppid, rss, stat, ...args] = line.trim().split(/\s+/);
+      return { pid: +pid, ppid: +ppid, bytes: rss * 1024, stopped: stat.startsWith("T"), args };
+    });
+
+const threadOf = ({ pid }) => {
+  try {
+    return readFileSync(`/proc/${pid}/environ`, "utf8").match(/(?:^|\0)T3CODE_THREAD_ID=([^\0]+)/)?.[1];
+  } catch {
+    return undefined;
+  }
+};
+
+const signal = (pid, name) => {
+  try {
+    process.kill(pid, name);
+  } catch (error) {
+    log(`could not send ${name} to ${pid}: ${error.code}`);
+  }
+};
+
+const tell = async (threadId, text) => {
+  const token = execFileSync(
+    T3,
+    ["auth", "session", "issue", "--ttl", "1m", "--label", "memory guard", "--scope", "orchestration:operate", "--token-only"],
+    { encoding: "utf8", timeout: 30_000 },
+  ).trim();
+  const response = await fetch(`http://${SERVER}/api/auth/websocket-ticket`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw new Error(`ticket HTTP ${response.status}`);
+  const { ticket } = await response.json();
+  const socket = new WebSocket(`ws://${SERVER}/ws?orchestrationProtocol=2&wsTicket=${encodeURIComponent(ticket)}`);
+  try {
+    await new Promise((resolve, reject) => {
+      setTimeout(() => reject(new Error("no reply in 10 s")), 10_000).unref();
+      socket.onerror = () => reject(new Error("websocket failed"));
+      socket.onmessage = ({ data }) => {
+        const reply = [JSON.parse(data)].flat().find(({ _tag }) => _tag === "Exit" || _tag === "Defect");
+        if (reply?.exit?._tag === "Success") resolve();
+        else if (reply) reject(new Error(JSON.stringify(reply).slice(0, 300)));
+      };
+      socket.onopen = () =>
+        socket.send(
+          JSON.stringify({
+            _tag: "Request",
+            id: "1",
+            tag: "orchestration.dispatchCommand",
+            headers: [],
+            payload: {
+              type: "message.dispatch",
+              createdBy: "user",
+              creationSource: "web",
+              commandId: randomUUID(),
+              messageId: randomUUID(),
+              threadId,
+              text,
+              attachments: [],
+              deliveryIntent: "auto",
+              dispatchMode: { type: "queue_after_active" },
+            },
+          }),
+        );
+    });
+  } finally {
+    socket.close();
+  }
+};
+
+const frozenMessage = ({ pid, bytes, args }, used) =>
+  `[Automatic message from the container's memory guard, not from the user] ` +
+  `Your process ${pid} (${args.slice(0, 2).join(" ")}) uses ${mb(bytes)}, and the container is at ${mb(used)} of ${mb(cap)}, so I froze it with SIGSTOP. Nothing is lost yet.\n\n` +
+  `- To wait: do nothing. It resumes by itself once the container is below ${mb(cap * RESUME)}.\n` +
+  `- To make room: stop other processes you started and no longer need.\n` +
+  `- To shrink it: run \`kill -9 ${pid}\` and start it again with less work at once.\n\n` +
+  `It is killed after ${Math.round(FROZEN_LIMIT_S / 60)} minutes frozen, or sooner if the container passes ${mb(cap * KILL)}. Do not start anything else heavy until then.`;
+
+let frozen;
+
+const check = () => {
+  const used = usedBytes();
+  if (!frozen && used < cap * FREEZE) return;
+  const all = processes();
+  if (frozen) {
+    const { pid, since } = frozen;
+    if (!all.some((p) => p.pid === pid && p.stopped)) frozen = undefined;
+    else if (used < cap * RESUME) {
+      log(`${mb(used)} in use, resuming ${pid}`);
+      signal(pid, "SIGCONT");
+      frozen = undefined;
+    } else if (Date.now() - since > FROZEN_LIMIT_S * 1000) {
+      log(`killing ${pid}, frozen for ${FROZEN_LIMIT_S} s`);
+      signal(pid, "SIGKILL");
+      frozen = undefined;
+      return;
+    }
+  }
+  if (used >= cap * KILL) {
+    const biggest = all.find((p) => p.pid !== server || p.bytes > cap / 2);
+    log(`${mb(used)} in use, killing ${biggest.pid} (${mb(biggest.bytes)}): ${biggest.args.slice(0, 2).join(" ")}`);
+    signal(biggest.pid, "SIGKILL");
+  } else if (used >= cap * FREEZE && !frozen) {
+    const startedByT3 = new Set(all.filter((p) => p.args[0] === T3).map((p) => p.pid));
+    const command = all.find(
+      (p) => p.bytes >= cap * SMALLEST_TO_FREEZE && !startedByT3.has(p.pid) && !startedByT3.has(p.ppid) && threadOf(p),
+    );
+    if (!command) return;
+    const threadId = threadOf(command);
+    signal(command.pid, "SIGSTOP");
+    frozen = { pid: command.pid, since: Date.now() };
+    log(`${mb(used)} in use, froze ${command.pid} (${mb(command.bytes)}) of thread ${threadId}`);
+    tell(threadId, frozenMessage(command, used)).then(
+      () => log(`told thread ${threadId}`),
+      (error) => log(`could not tell thread ${threadId}: ${error.message}`),
+    );
+  }
+};
+
+log(`freezing agents' commands at ${mb(cap * FREEZE)}, killing at ${mb(cap * KILL)} of ${mb(cap)}`);
+setInterval(() => {
+  try {
+    check();
+  } catch (error) {
+    log(`check failed: ${error.message}`);
+  }
+}, 2000);
