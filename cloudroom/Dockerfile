@@ -35,8 +35,10 @@ RUN set -eux; \
 
 # The build Cloudroom documents (`cargo build --locked --release` in core/). The
 # binary reports its version and commit, which must be the pinned ones.
+# lean: core 0.1.174 and later embed a macOS guide the public source lacks; drop the stub once it ships.
 WORKDIR /src/core
 RUN set -eux; \
+    [ -e src/gpu/MACOS_SKILL.md ] || echo "The macOS guide is missing from Cloudroom core's public source." > src/gpu/MACOS_SKILL.md; \
     cargo build --locked --release; \
     test "$(target/release/cloudroom --version)" = "cloudroom ${CLOUDROOM_VERSION} ($(printf %.12s "$CLOUDROOM_COMMIT"))"
 
