@@ -66,6 +66,21 @@ jobs:
       - name: Agent names install their npm packages, and omp runs on Bun
         run: docker run --rm -e AGENTS='OMP, claude' unraid-orca:test sh -c 'omp --version && claude --version'
 
+      - name: Extra apt packages install once, and bad names do not stop the start
+        run: |
+          docker run --name orca-apt -e APT_PACKAGES='rsync no-such-package tmux- make' unraid-orca:test \
+            sh -c 'rsync --version && make --version && tmux -V' > apt.log 2>&1 || { cat apt.log; exit 1; }
+          cat apt.log
+          grep -q "skipping 'tmux-'" apt.log
+          grep -q 'could not install apt package no-such-package' apt.log
+          docker rm orca-apt
+          # A plain restart finds the packages installed and leaves apt alone.
+          docker run --name orca-apt -e APT_PACKAGES='rsync make' unraid-orca:test make --version
+          docker start -a orca-apt > apt.log 2>&1 || { cat apt.log; exit 1; }
+          cat apt.log
+          if grep -q 'installing apt packages' apt.log; then exit 1; fi
+          docker rm orca-apt
+
       - name: Server starts, serves the web client, adds GIT_REPOS and opens zsh terminals
         run: |
           docker run -d --name orca -p 6768:6768 -e ORCA_PAIRING_ADDRESS=127.0.0.1 \

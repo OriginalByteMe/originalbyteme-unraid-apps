@@ -33,6 +33,43 @@ for sock in /var/run/docker.sock /var/run/libvirt/libvirt-sock; do
   fi
 done
 
+# APT_PACKAGES: extra Ubuntu packages, installed as root. They live in the
+# container, not in Data, so a recreated container installs them again. Runs in a
+# subshell without the agents' ~/.local/bin on root's PATH.
+install_apt_packages() (
+  set -f
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  missing=()
+  for pkg in $APT_PACKAGES; do
+    # No options, versions or paths, and no trailing "-", which apt reads as "remove".
+    if ! [[ $pkg =~ ^[a-z0-9][a-z0-9.+-]*[a-z0-9.+]$ ]]; then
+      log "WARNING: skipping '$pkg' in APT_PACKAGES: not a package name"
+    elif [[ $(dpkg-query -W -f='${db:Status-Abbrev}' -- "$pkg" 2>/dev/null) != ?i* ]]; then
+      missing+=("$pkg")
+    fi
+  done
+  [ ${#missing[@]} -gt 0 ] || return 0
+
+  log "installing apt packages: ${missing[*]}"
+  deadline=$((SECONDS + 600)) # for all packages together, so Orca always starts
+  # Finishes what a container stopped in the middle of an install left behind.
+  timeout -k 10 120 dpkg --configure -a </dev/null || true
+  timeout -k 10 120 apt-get -qq -o APT::Update::Error-Mode=any update \
+    || log "WARNING: could not refresh all apt package lists; is there a network connection?"
+  # One at a time, so a bad name does not hold back the others. Pattern-Only stops
+  # apt from trying an unknown name as a regular expression; --no-remove protects
+  # what the image ships.
+  for pkg in "${missing[@]}"; do
+    left=$((deadline - SECONDS))
+    if [ "$left" -le 0 ] || ! timeout -k 10 "$left" apt-get -qq -y --no-install-recommends --no-remove \
+      -o APT::Cmd::Pattern-Only=true -o Dpkg::Use-Pty=0 install -- "$pkg" </dev/null; then
+      log "WARNING: could not install apt package $pkg"
+    fi
+  done
+  rm -rf /var/lib/apt/lists/*
+)
+[ -z "${APT_PACKAGES:-}" ] || install_apt_packages || log "WARNING: APT_PACKAGES failed; starting without them"
+
 # SHELL: bash, zsh or fish, for Orca's terminals and the console.
 shell=$(command -v "${SHELL:-bash}" || true)
 if ! grep -qxF -- "$shell" /etc/shells; then
