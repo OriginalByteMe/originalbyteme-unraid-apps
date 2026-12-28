@@ -59,6 +59,35 @@ jobs:
       - name: Agent names install their npm packages, and omp runs on Bun
         run: docker run --rm -e AGENTS='OMP, claude' unraid-t3code:test sh -c 'omp --version && claude --version'
 
+      - name: Tailnet names resolve on a custom network, unless Tailscale would hide container names
+        run: |
+          docker network create --subnet 100.100.100.0/24 tailnet
+          trap 'docker rm -f tailscale-dns >/dev/null; docker network rm tailnet >/dev/null' EXIT
+          names_with_tailscale_answering() {
+            docker rm -f tailscale-dns >/dev/null 2>&1 || true
+            docker run -d --name tailscale-dns --network tailnet --ip 100.100.100.100 unraid-t3code:test python3 -c '
+          import socket, sys
+          s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+          s.bind(("", 53))
+          while True:
+              query, client = s.recvfrom(512)
+              question = query[12:query.index(0, 12) + 5]
+              tailnet = b"\2ts\3net" in question
+              found = tailnet and question.endswith(b"\0\1\0\1")
+              answer = b"\xc0\x0c\0\1\0\1\0\0\0\x3c\0\4\x0a\1\2\3" if found else b""
+              flags = bytes([0x81, 0x80 if tailnet else 0x80 | int(sys.argv[1])])
+              s.sendto(query[:2] + flags + bytes([0, 1, 0, found, 0, 0, 0, 0]) + question + answer, client)
+          ' "$1" >/dev/null
+            for _ in $(seq 30); do docker exec tailscale-dns grep -q ':0035 ' /proc/net/udp && break; sleep 1; done
+            docker run --rm --network tailnet unraid-t3code:test sh -c '
+              for name in mac.tail0000.ts.net tailscale-dns github.com; do
+                getent ahostsv4 $name >/dev/null && echo "$name resolves" || echo "$name fails"
+              done' | grep -v unraid-t3code | tee /dev/stderr
+          }
+          servfail=2 nxdomain=3
+          test "$(names_with_tailscale_answering $servfail | grep -c resolves)" = 3
+          test "$(names_with_tailscale_answering $nxdomain | grep resolves | xargs)" = 'tailscale-dns resolves github.com resolves'
+
       # A local rclone WebDAV server stands in for Nextcloud.
       - name: vault-sync keeps ~/vault and the WebDAV folder in step both ways
         run: |

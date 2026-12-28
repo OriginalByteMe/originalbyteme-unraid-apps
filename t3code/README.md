@@ -241,7 +241,9 @@ If the Unraid server itself runs Tailscale, the container can reach your other
 tailnet machines by their `.ts.net` names without the switch, for example to
 link a T3 Code server on your laptop. At startup it looks for Tailscale's DNS at
 `100.100.100.100` and, if it answers, asks it first. On a custom Docker network
-the container keeps Docker's own DNS, so `.ts.net` names do not resolve there.
+it does so only when the server's Tailscale answers nothing but tailnet names,
+as on an Unraid server with Tailscale's DNS setting off; otherwise container
+names would stop resolving, so `.ts.net` names do not resolve there.
 
 ## Updating
 

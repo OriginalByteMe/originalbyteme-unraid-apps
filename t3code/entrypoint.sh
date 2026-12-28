@@ -75,10 +75,11 @@ fi
 # When the host runs Tailscale, put its resolver first. Without upstream DNS it
 # answers SERVFAIL for names outside the tailnet, and glibc then asks the next
 # server. The probe asks for nope.invalid, which gets a reply either way.
-# Skipped where Docker's own resolver (127.0.0.11) serves container names on a
-# custom network.
-if ! grep -q '^nameserver 127\.0\.0\.11' /etc/resolv.conf &&
-  python3 -c 'import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(2); s.sendto(b"\0\7\1\0\0\1\0\0\0\0\0\0\4nope\7invalid\0\0\1\0\1", ("100.100.100.100", 53)); s.recv(512)' 2>/dev/null; then
+tailscale_rcode=$(python3 -c 'import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(2); s.sendto(b"\0\7\1\0\0\1\0\0\0\0\0\0\4nope\7invalid\0\0\1\0\1", ("100.100.100.100", 53)); print(s.recv(512)[3] & 15)' 2>/dev/null || true)
+servfail=2
+docker_serves_container_names() { grep -q '^nameserver 127\.0\.0\.11' /etc/resolv.conf; }
+if [ "$tailscale_rcode" = "$servfail" ] ||
+  { [ -n "$tailscale_rcode" ] && ! docker_serves_container_names; }; then
   servers=$(grep -vx 'nameserver 100.100.100.100' /etc/resolv.conf || true)
   printf 'nameserver 100.100.100.100\n%s\n' "$servers" > /etc/resolv.conf
   log "tailnet names resolve through the host's Tailscale"

@@ -14,6 +14,9 @@
   <Category>AI: Tools:Utilities</Category>
   <Requires>A T3 Code client to pair with (web app, desktop app or phone app) on a version close to this image's, and an account or API key for each agent you use.</Requires>
   <Changes>
+### 2026-12-28
+- `.ts.net` names now also resolve on a custom Docker network when the server's Tailscale answers only tailnet names, so links to T3 Code on your other machines work there too.
+
 ### 2026-12-24
 - With a memory cap set, the container freezes an agent's command that uses too much memory and tells the agent, instead of locking up. It kills only as a last resort. Existing installs: add `--restart=unless-stopped` to Extra Parameters so it can restart if T3 Code itself has to be stopped.
 
