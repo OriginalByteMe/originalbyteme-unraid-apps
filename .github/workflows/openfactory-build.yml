@@ -96,8 +96,8 @@ jobs:
           test "$(grep -c GitHub second.out)" = 0
           grep -q 'shell as openfactory in /projects' second.out
           { sleep 5; printf 'q'; sleep 2; } |
-            timeout 30 script -qec 'docker exec -it -u openfactory openfactory sh -c "stty rows 40 cols 120; exec openfactory"' /dev/null > screen.out || true
-          grep -aq 'The open standard for AI factories' screen.out
+            timeout 30 script -qec 'stty rows 40 cols 120; docker exec -it -u openfactory openfactory openfactory' /dev/null > screen.out || true
+          grep -aq 'The open standard for AI factories' screen.out || { cat -v screen.out; exit 1; }
 
       - name: Merge automated bump PR
         if: github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'openfactory-')
