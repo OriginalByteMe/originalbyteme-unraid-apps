@@ -1,0 +1,130 @@
+name: openfactory-build
+
+on:
+  push:
+    paths: &paths
+      - common/**
+      - openfactory/**
+      - templates/openfactory.xml
+      - ca_profile.xml
+      - .github/workflows/openfactory-build.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Push the tested image to Docker Hub (adds :latest on main)
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+env:
+  IMAGE: docker.io/originalbyteme/unraid-openfactory
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint
+        run: |
+          shellcheck openfactory/entrypoint.sh openfactory/onboard-connect common/onboard
+          python3 -c 'import sys, xml.etree.ElementTree as E; [E.parse(f) for f in sys.argv[1:]]' templates/*.xml ca_profile.xml
+
+      - name: Build
+        run: |
+          echo "VERSION=$(sed -n 's/^ARG OPENFACTORY_VERSION=//p' openfactory/Dockerfile)" >> "$GITHUB_ENV"
+          docker build --build-context common=common -t unraid-openfactory:test openfactory
+
+      - name: PUID and PGID move the openfactory account
+        run: |
+          ids=$(docker run --rm -e PUID=1234 -e PGID=4321 unraid-openfactory:test sh -c 'echo "$(id -u):$(id -g)"')
+          echo "$ids"
+          test "$ids" = 1234:4321
+
+      - name: Agents can use a mapped Docker socket
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock unraid-openfactory:test docker ps
+
+      - name: Agent names install their npm packages
+        run: docker run --rm -e AGENTS='Codex, claude' unraid-openfactory:test sh -c 'codex --version && claude --version'
+
+      - name: Workers finish a task after a restart, and one you stopped stays stopped
+        run: |
+          docker run -d --name openfactory -e AGENTS= -e SHELL=zsh -e GIT_REPOS=octocat/Hello-World \
+            -e GIT_USER_NAME=test -e GIT_USER_EMAIL=test@example.com -v "$PWD/data:/home/openfactory" unraid-openfactory:test
+          ready() { for _ in $(seq 30); do [ "$(docker logs openfactory 2>&1 | grep -c '] ready;')" = "$1" ] && return; sleep 2; done; docker logs openfactory; return 1; }
+          in_demo() { docker exec -i -u openfactory -w /projects/Hello-World openfactory "$@"; }
+          state() { in_demo openfactory agents --json | jq -r --arg name "$1" '.places[] | select(.name == $name).state'; }
+          ready 1
+          in_demo sh -eu <<'SETUP'
+          openfactory setup > /dev/null
+          mkdir -p ~/.openfactory
+          git add -A
+          git commit -qm setup
+          echo '{"workers":[{"name":"fake","command":"sh","run":{"builder":["-c","echo No change: tested","sh","{task}"],"reviewer":["-c","echo ok","sh","{task}"]}}]}' > ~/.openfactory/workers.json
+          openfactory start builder --with fake
+          openfactory start reviewer --with fake
+          openfactory stop reviewer-1
+          SETUP
+          docker restart openfactory
+          ready 2
+          docker logs openfactory
+          test "$(state builder-1)" = waiting
+          test "$(state reviewer-1)" = stopped
+          in_demo openfactory task 'Say hello' --workflow bug
+          for _ in $(seq 30); do in_demo openfactory tasks --json > tasks.json; grep -q '"state": "done"' tasks.json && break; sleep 2; done
+          cat tasks.json
+          grep -q '"state": "done"' tasks.json
+          test "$(docker logs openfactory 2>&1 | grep -c '\[unraid-openfactory\] WARNING')" = 0
+          test "$(docker exec openfactory stat -c %u /projects/Hello-World)" = 99
+
+      - name: The Console walks through the sign-ins on its first open only, then opens the shell where OpenFactory draws its screen
+        run: |
+          console() {
+            { printf 'n\n%.0s' $(seq 6); echo 'echo "shell as $(id -un) in $PWD"; exit'; } |
+              timeout 60 script -qec 'docker exec -it openfactory bash' /dev/null
+          }
+          console | tee first.out
+          console | tee second.out
+          grep -q '\[ \] GitHub' first.out
+          grep -q 'openfactory start builder' first.out
+          test "$(grep -c GitHub second.out)" = 0
+          grep -q 'shell as openfactory in /projects' second.out
+          { sleep 5; printf 'q'; sleep 2; } |
+            timeout 30 script -qec 'stty rows 40 cols 120; docker exec -it -u openfactory openfactory openfactory' /dev/null > screen.out || true
+          grep -aq 'The open standard for AI factories' screen.out || { cat -v screen.out; exit 1; }
+
+      - name: Merge automated bump PR
+        if: github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'openfactory-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run list --repo "$GITHUB_REPOSITORY" --branch "${{ github.ref_name }}" --event pull_request \
+            --status action_required --json databaseId -q '.[].databaseId' |
+            while read -r run; do gh run delete "$run" --repo "$GITHUB_REPOSITORY" < /dev/null || true; done
+          gh pr merge "${{ github.ref_name }}" --repo "$GITHUB_REPOSITORY" --merge --delete-branch
+          gh workflow run openfactory-build.yml --ref main -f publish=true
+
+      - name: Publish
+        if: >-
+          github.repository_owner == 'OriginalByteMe'
+          && (inputs.publish || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          echo "$DOCKERHUB_TOKEN" | docker login docker.io -u originalbyteme --password-stdin
+          if [ "$GITHUB_EVENT_NAME" = push ] && docker manifest inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
+            echo "$IMAGE:$VERSION is already published"
+            exit 0
+          fi
+          tags="$IMAGE:$VERSION"
+          if [ "$GITHUB_REF" = refs/heads/main ]; then tags="$tags $IMAGE:latest"; fi
+          for tag in $tags; do
+            docker tag unraid-openfactory:test "$tag"
+            docker push "$tag"
+          done

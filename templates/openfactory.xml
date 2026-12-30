@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>OpenFactory</Name>
+  <Repository>originalbyteme/unraid-openfactory:latest</Repository>
+  <Registry>https://hub.docker.com/r/originalbyteme/unraid-openfactory</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/OriginalByteMe/originalbyteme-unraid-apps/issues</Support>
+  <Project>https://github.com/AgentlyLabs/OpenFactory</Project>
+  <ReadMe>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/openfactory/README.md</ReadMe>
+  <Overview>Unofficial Unraid image for OpenFactory (openfactory.agently.dev, github.com/AgentlyLabs/OpenFactory), a terminal app that puts the AI plans you already pay for on one screen and turns your coding agents into a factory: one agent builds, your checks run, another agent reviews, and you decide what gets merged. This container keeps it on your server, so its workers go on with your task list after you close the terminal and start again with the container. It has no web page: open the Console and run openfactory. The image installs agent CLIs by name, clones your GitHub repositories into a Projects folder, gives the terminal bash, zsh or fish with tmux, and works with Unraid's Use Tailscale switch. The first time you open the Console, it walks you through signing in to GitHub and the agents; run onboard to do it again. This project is not affiliated with Agently.</Overview>
+  <Category>AI: Tools:Utilities</Category>
+  <Requires>A plan or API key for at least one agent. Claude Code and Codex can build and review without extra setup.</Requires>
+  <Changes>
+### 2026-12-30
+- First release, with OpenFactory 1.30.0.
+  </Changes>
+  <WebUI/>
+  <TemplateURL>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/templates/openfactory.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/OriginalByteMe/originalbyteme-unraid-apps/main/openfactory/icon.png</Icon>
+  <ExtraSearchTerms>openfactory open factory agently agents claude claude-code codex gemini grok opencode software factory terminal tui ai coding headless tailscale</ExtraSearchTerms>
+  <PostArgs/>
+  <TailscaleHostname>openfactory</TailscaleHostname>
+  <TailscaleStateDir>/home/openfactory/.tailscale_state</TailscaleStateDir>
+  <Config Name="Data" Target="/home/openfactory" Default="/mnt/user/appdata/openfactory" Mode="rw" Description="OpenFactory's accounts, chats, tasks and workers, agent logins and shell settings." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/openfactory</Config>
+  <Config Name="Projects" Target="/projects" Default="/mnt/user/appdata/openfactory/projects" Mode="rw" Description="Your repositories, at /projects in the container. Point it at any share." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/openfactory/projects</Config>
+  <Config Name="GitHub token" Target="GH_TOKEN" Default="" Mode="" Description="Optional. A GitHub token git and gh use for cloning, pushing and pull requests. Leave it empty to sign in from the Console instead, which saves the login in the Data folder." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Repositories" Target="GIT_REPOS" Default="" Mode="" Description="Optional. Space-separated owner/name (GitHub) or clone URLs, each cloned once into /projects." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Agents" Target="AGENTS" Default="claude codex" Mode="" Description="Space-separated agent CLIs installed once into the Data folder: claude, codex, gemini, grok, opencode, or any npm package name. Sign in to each one once from the Console." Type="Variable" Display="always" Required="false" Mask="false">claude codex</Config>
+  <Config Name="Shell" Target="SHELL" Default="bash|zsh|fish" Mode="" Description="Shell for the Console. tmux is included." Type="Variable" Display="always" Required="true" Mask="false">bash</Config>
+  <Config Name="Git user name" Target="GIT_USER_NAME" Default="" Mode="" Description="Optional. Name on the agents' commits." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Git user email" Target="GIT_USER_EMAIL" Default="" Mode="" Description="Optional. Email on the agents' commits." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Docker socket" Target="/var/run/docker.sock" Default="" Mode="rw" Description="Optional. Enter /var/run/docker.sock to let agents create and manage containers. This gives the agents root-level control of this server." Type="Path" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="libvirt socket" Target="/var/run/libvirt/libvirt-sock" Default="" Mode="rw" Description="Optional. Enter /var/run/libvirt/libvirt-sock to let agents start and manage VMs with virsh. This gives the agents root-level control of this server." Type="Path" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID the agents run as." Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group ID the agents run as." Type="Variable" Display="advanced" Required="true" Mask="false">100</Config>
+</Container>

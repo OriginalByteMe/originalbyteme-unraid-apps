@@ -1,0 +1,6 @@
+#!/bin/bash
+set -uo pipefail
+
+info Open 'cd /projects/<repo>, then openfactory'
+info 'Set up' 'press f, then n, or run openfactory setup'
+info 'Keep going' 'openfactory start builder works on after you leave'
