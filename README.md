@@ -16,6 +16,7 @@ in `templates/`.
 | Paseo Relay | A self-hosted relay for Paseo's phone pairing | `originalbyteme/unraid-paseo-relay` | [paseo-relay/README.md](paseo-relay/README.md) |
 | Cloudroom | `cloudroom core`, Cloudroom's headless API ([cloudroom.dev](https://www.cloudroom.dev)) | `originalbyteme/unraid-cloudroom` | [cloudroom/README.md](cloudroom/README.md) |
 | bb | bb's server and web app ([getbb.app](https://getbb.app)) | `originalbyteme/unraid-bb` | [bb/README.md](bb/README.md) |
+| OpenFactory | [OpenFactory](https://openfactory.agently.dev), a terminal app where one coding agent builds, another reviews and you decide; its workers keep going when you close the Console | `originalbyteme/unraid-openfactory` | [openfactory/README.md](openfactory/README.md) |
 
 ## Layout
 
