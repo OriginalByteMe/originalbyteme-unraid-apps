@@ -62,7 +62,8 @@ jobs:
           state() { in_demo openfactory agents --json | jq -r --arg name "$1" '.places[] | select(.name == $name).state'; }
           ready 1
           in_demo sh -eu <<'SETUP'
-          openfactory setup
+          openfactory setup > /dev/null
+          mkdir -p ~/.openfactory
           git add -A
           git commit -qm setup
           echo '{"workers":[{"name":"fake","command":"sh","run":{"builder":["-c","echo No change: tested","sh","{task}"],"reviewer":["-c","echo ok","sh","{task}"]}}]}' > ~/.openfactory/workers.json
