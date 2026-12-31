@@ -54,7 +54,8 @@ install_apt_packages() (
   deadline=$((SECONDS + 600)) # for all packages together, so Orca always starts
   # Finishes what a container stopped in the middle of an install left behind.
   timeout -k 10 120 dpkg --configure -a </dev/null || true
-  timeout -k 10 120 apt-get -qq -o APT::Update::Error-Mode=any update \
+  apt_opts=(-o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 -o Acquire::Retries=2)
+  timeout -k 10 120 apt-get -qq "${apt_opts[@]}" -o APT::Update::Error-Mode=any update </dev/null \
     || log "WARNING: could not refresh all apt package lists; is there a network connection?"
   # One at a time, so a bad name does not hold back the others. Pattern-Only stops
   # apt from trying an unknown name as a regular expression; --no-remove protects
@@ -62,7 +63,7 @@ install_apt_packages() (
   for pkg in "${missing[@]}"; do
     left=$((deadline - SECONDS))
     if [ "$left" -le 0 ] || ! timeout -k 10 "$left" apt-get -qq -y --no-install-recommends --no-remove \
-      -o APT::Cmd::Pattern-Only=true -o Dpkg::Use-Pty=0 install -- "$pkg" </dev/null; then
+      "${apt_opts[@]}" -o APT::Cmd::Pattern-Only=true -o Dpkg::Use-Pty=0 install -- "$pkg" </dev/null; then
       log "WARNING: could not install apt package $pkg"
     fi
   done
