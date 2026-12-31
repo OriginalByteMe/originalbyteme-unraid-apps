@@ -89,6 +89,7 @@ servers need matching versions to talk to each other.
 | GitHub token | `GH_TOKEN` | Used by git and `gh` for clones, pushes and pull requests |
 | Repositories | `GIT_REPOS` | Space-separated `owner/name` or clone URLs, cloned once into `/projects` and added to Orca |
 | Agents | `AGENTS` | Agent CLIs installed once into the Data folder; they update themselves from there. See the list below |
+| Extra apt packages | `APT_PACKAGES` | Space-separated Ubuntu packages, for example `rsync make`, installed as root before Orca starts. See below |
 | Shell | `SHELL` | `bash`, `zsh` or `fish` for Orca's terminals and the console. `tmux` is installed too |
 | Oh My Zsh | `OH_MY_ZSH` | `true` installs Oh My Zsh into the Data folder on the next start, keeping an existing `.zshrc` as `.zshrc.pre-oh-my-zsh` |
 | Git user name / email | `GIT_USER_NAME`, `GIT_USER_EMAIL` | Identity on the agents' commits |
@@ -148,6 +149,19 @@ Trae and ZCode) has no npm package its vendor documents. Install those from the
 console following the vendor's instructions; most install into your home
 folder, which is the Data folder, so they survive updates.
 
+## Extra apt packages
+
+The agents have no root access, so list the Ubuntu packages they need under
+**Extra apt packages**, for example `rsync make`. Use plain package names,
+without versions or options.
+
+The packages are part of the container, not the Data folder. They are installed
+again whenever the container is recreated, such as after an image update or a
+changed setting, so that first start takes longer. A plain restart skips the
+ones already installed. A package that can't be installed, or that would remove
+one the container already has, is skipped with a warning in the log, and Orca
+starts after about 10 minutes at the latest even if the downloads hang.
+
 ## Docker and VM access
 
 Fill in the **Docker socket** path to let agents run `docker`, for example to
@@ -192,8 +206,9 @@ docker build -t unraid-orca orca
 Every push that touches Orca runs `.github/workflows/orca-build.yml`, which
 builds the image and checks that it refuses to start without a pairing address,
 honours PUID and PGID, can use a mapped Docker socket, installs agents by name
-(omp running on Bun), serves the web client, clones and registers a repository
-in `/projects`, and opens Orca terminals in zsh with Oh My Zsh loaded.
+(omp running on Bun), installs extra apt packages, serves the web client, clones
+and registers a repository in `/projects`, and opens Orca terminals in zsh with
+Oh My Zsh loaded.
 
 The Orca version is pinned in the Dockerfile. Every 6 hours
 `.github/workflows/orca-bump.yml` checks Orca's releases and, when there is a
