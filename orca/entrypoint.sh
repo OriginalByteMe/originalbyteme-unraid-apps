@@ -54,9 +54,11 @@ install_apt_packages() (
   deadline=$((SECONDS + 600)) # for all packages together, so Orca always starts
   # Finishes what a container stopped in the middle of an install left behind.
   timeout -k 10 120 dpkg --configure -a </dev/null || true
-  apt_opts=(-o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 -o Acquire::Retries=2)
-  timeout -k 10 120 apt-get -qq "${apt_opts[@]}" -o APT::Update::Error-Mode=any update </dev/null \
-    || log "WARNING: could not refresh all apt package lists; is there a network connection?"
+  apt_opts=(-o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=2)
+  left=$((deadline - SECONDS))
+  if [ "$left" -le 0 ] || ! timeout -k 10 "$left" apt-get -qq "${apt_opts[@]}" -o APT::Update::Error-Mode=any update </dev/null; then
+    log "WARNING: could not refresh all apt package lists; is there a network connection?"
+  fi
   # One at a time, so a bad name does not hold back the others. Pattern-Only stops
   # apt from trying an unknown name as a regular expression; --no-remove protects
   # what the image ships.
