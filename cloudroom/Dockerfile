@@ -6,8 +6,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 # Pinned; .github/workflows/cloudroom-bump.yml opens a pull request for each core
 # release. The commit is the one core-v${CLOUDROOM_VERSION} points to, so a moved
 # tag cannot change what gets built.
-ARG CLOUDROOM_VERSION=0.1.188
-ARG CLOUDROOM_COMMIT=b1f7f0a76f912553074d6e66c07d764d8f26086c
+ARG CLOUDROOM_VERSION=0.1.189
+ARG CLOUDROOM_COMMIT=57d2e5abf3e338b0f6936f0afa72036791be98e3
 
 RUN set -eux; \
     apt-get update; \
